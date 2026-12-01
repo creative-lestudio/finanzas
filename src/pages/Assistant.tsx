@@ -37,7 +37,7 @@ export function askAdvisor(question: string) {
 }
 
 /** Asesor financiero con IA: analiza tus datos, propone presupuestos y metas, y te ayuda a decidir. */
-export function Assistant({ embedded = false, onManual }: { embedded?: boolean; onManual?: () => void }) {
+export function Assistant({ embedded = false, onManual, autoDictate = false }: { embedded?: boolean; onManual?: () => void; autoDictate?: boolean }) {
   const { data, update } = useStore();
   const [items, setItems] = useState<ChatItem[]>(memory.items);
   const [history, setHistory] = useState(memory.history);
@@ -57,6 +57,11 @@ export function Assistant({ embedded = false, onManual }: { embedded?: boolean; 
       memory.pending = undefined;
       void send(q);
     }
+  }, []);
+
+  useEffect(() => {
+    if (autoDictate && avail.ok && speechSupported()) dictate();
+    return () => stopListen.current();
   }, []);
 
   useEffect(() => {

@@ -1448,4 +1448,5 @@ export const EN: Record<string, string> = {
  "Toca ✨ en cualquier pantalla para pedirme consejo. Todo se cifra en tu dispositivo; con tu cuenta, tus datos te siguen cifrados entre dispositivos.": "Tap ✨ on any screen to ask me for advice. Everything is encrypted on your device; with your account, your data follows you encrypted across devices.",
  "Comparar": "Compare",
  "Escanear": "Scan",
+ "Cómo quieres anotarlo": "How do you want to log it",
 };

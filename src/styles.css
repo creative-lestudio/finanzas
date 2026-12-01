@@ -684,3 +684,5 @@ table.simple td.r, table.simple th.r { text-align: right; }
 
 .toast { top: auto; bottom: calc(96px + env(safe-area-inset-bottom)); animation: fade 0.3s ease; }
 .quick { grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); }
+.capture-row.three button.on { background: var(--accent-fill); color: var(--on-accent); }
+.capture-row.three { margin-top: 2px; }

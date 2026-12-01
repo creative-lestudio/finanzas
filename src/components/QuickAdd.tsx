@@ -57,6 +57,7 @@ export function QuickAdd({ onClose, onVoice, prefill }: { onClose: () => void; o
   // Escanear un recibo con IA: la foto se lee y se descarta.
   const [scanning, setScanning] = useState(false);
   const scanRef = useRef<HTMLInputElement>(null);
+  const amountRef = useRef<HTMLInputElement>(null);
   const scan = async (file?: File) => {
     if (!file) return;
     setScanning(true);
@@ -161,17 +162,18 @@ export function QuickAdd({ onClose, onVoice, prefill }: { onClose: () => void; o
         <p className="small muted" style={{ margin: '0 0 8px' }}><b>{_t("Tu primer movimiento")}</b> · {_t("Importe, categoría y guardar. Abajo eliges si es de prueba o real.")}</p>
       )}
       <input ref={scanRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => void scan(e.target.files?.[0])} />
+      <div className="capture-row three" role="group" aria-label={_t("Cómo quieres anotarlo")}>
+        <button type="button" className="on" onClick={() => amountRef.current?.focus()}><Icon name="edit" size={16} /> {_t("Apunta")}</button>
+        <button type="button" onClick={onVoice}><Icon name="mic" size={16} /> {_t("Dicta")}</button>
+        <button type="button" className={prefill?.scan ? 'attn' : ''} onClick={openScan} disabled={scanning}><Icon name="receipt" size={16} /> {scanning ? _t("Leyendo…") : _t("Escanear")}</button>
+      </div>
       {tabs}
       <div className="amount-wrap">
-        <input className="amount-input" inputMode="decimal" placeholder="0" autoFocus value={amount} onChange={(e) => setAmount(e.target.value)} aria-label={_t("Importe")} onKeyDown={(e) => e.key === 'Enter' && save()} style={{ width: `${Math.max(2, amount.length + 1)}ch`, maxWidth: '80%' }} />
+        <input ref={amountRef} className="amount-input" inputMode="decimal" placeholder="0" autoFocus value={amount} onChange={(e) => setAmount(e.target.value)} aria-label={_t("Importe")} onKeyDown={(e) => e.key === 'Enter' && save()} style={{ width: `${Math.max(2, amount.length + 1)}ch`, maxWidth: '80%' }} />
         <span className="cur">{currency}</span>
       </div>
       <div className="field">
         <input placeholder={_t("Concepto (opcional): café, taxi…")} value={description} onChange={(e) => setDescription(e.target.value)} aria-label={_t("Concepto")} />
-      </div>
-      <div className="capture-row">
-        <button type="button" onClick={onVoice}><Icon name="mic" size={16} /> {_t("Dictar")}</button>
-        <button type="button" className={prefill?.scan ? 'attn' : ''} onClick={openScan} disabled={scanning}><Icon name="receipt" size={16} /> {scanning ? _t("Leyendo…") : _t("Escanear recibo")}</button>
       </div>
       <CategoryPicker kind={kind} value={chosen} onChange={setCategoryId} />
       {tips.map((tp, i) => (

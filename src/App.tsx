@@ -79,7 +79,13 @@ export function App() {
   const setPage = (p: Page) => (p === 'assistant' ? setSheet('advisor') : setPageRaw(p));
   const [prefill, setPrefill] = useState<Prefill | undefined>();
   // «Cambio» abre el mismo formulario de «+» ya en la pestaña de cambio de divisa.
-  const openCapture = () => (store.data && !guideActive(store.data) && aiAvailability(store.data).ok ? setSheet('advisor') : setSheet('add'));
+  // «+» abre siempre la pantalla de anotar a mano (con Apunta / Dicta / Escanear). Dictar usa el asesor si hay IA.
+  const openCapture = () => setSheet('add');
+  const [dictate, setDictate] = useState(false);
+  const openDictate = () => {
+    if (store.data && aiAvailability(store.data).ok) { setDictate(true); setSheet('advisor'); }
+    else setSheet('voice');
+  };
   const openExchange = () => {
     setPrefill({ kind: 'exchange' });
     setSheet('add');
@@ -242,7 +248,7 @@ export function App() {
         {page === 'home' && !(store.data && guideActive(store.data)) && <InstallBanner />}
 
         <main>
-          {page === 'home' && <Home go={setPage} openVoice={() => setSheet('voice')} openAdd={openCapture} openExchange={openExchange} hidden={hidden} />}
+          {page === 'home' && <Home go={setPage} openVoice={openDictate} openAdd={openCapture} openExchange={openExchange} hidden={hidden} />}
           {(page === 'accounts' || page === 'transactions') && <AccountsHub page={page} go={setPage} account={txAccount} onView={(id) => { setTxAccount(id); setPage('transactions'); }} onAdd={openCapture} onExchange={openExchange} />}
           {(page === 'plan' || page === 'debts') && <PlanHub key={page} initial={page === 'debts' ? 'debts' : 'budgets'} />}
           {page === 'learn' && <Learn go={setPage} />}
@@ -296,11 +302,11 @@ export function App() {
           {_t("No se pudo guardar en este dispositivo:")} {store.save.error} {_t("Reintentando… Descarga un Excel por si acaso.")}
         </div>
       )}
-      {sheet === 'add' && <QuickAdd prefill={prefill} onClose={() => { setSheet(null); setPrefill(undefined); }} onVoice={() => setSheet('voice')} />}
+      {sheet === 'add' && <QuickAdd prefill={prefill} onClose={() => { setSheet(null); setPrefill(undefined); }} onVoice={openDictate} />}
       {sheet === 'voice' && <VoiceSheet onClose={() => setSheet(null)} />}
       {sheet === 'advisor' && (
-        <Sheet title={_t("Anotar o preguntar")} onClose={() => setSheet(null)}>
-          <Assistant embedded onManual={() => setSheet('add')} />
+        <Sheet title={_t("Anotar o preguntar")} onClose={() => { setDictate(false); setSheet(null); }}>
+          <Assistant embedded autoDictate={dictate} onManual={() => { setDictate(false); setSheet('add'); }} />
         </Sheet>
       )}
       {tour && <Tour onClose={closeTour} />}
