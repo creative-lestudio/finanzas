@@ -18,6 +18,7 @@ import { accountBase, addRate, convert, displayPair, referenceTypesFor, analyzeE
 import { futureValue, goalProgress } from './goals';
 import { merge3 } from './merge';
 import { toSharedExpenses, type CloudEntry } from './cloudShared';
+import { actionFromTool, applyAction } from './actions';
 import { parseVoiceLocal } from './voice';
 import { applyExcelImport, exportWorkbook, readWorkbook } from './excel';
 import { monthSummary } from './insights';
@@ -1010,5 +1011,39 @@ describe('editar el saldo de una cuenta deja rastro', () => {
     d = saveAccount(d, { ...d.accounts[0], name: 'Otro nombre' }, '2026-12-01');
     expect(d.accounts[0].balance).toBe(50000);
     expect(d.transactions).toHaveLength(0);
+  });
+});
+
+describe('asistente: acciones propuestas', () => {
+  const base = () => {
+    const d = emptyData();
+    d.accounts = [{ id: 'bn', name: 'Binance USDT', kind: 'crypto', balance: 10000, currency: 'USDT', source: 'manual' }];
+    return d;
+  };
+  it('invertir 50 USDT en Render crea la cuenta RENDER y mueve el dinero', () => {
+    const d = base();
+    const [a] = actionFromTool('propose_exchange', { fromAccountId: 'bn', toNewAccount: { name: 'Render (RENDER)', kind: 'crypto', currency: 'USDT' }, sent: 50, received: 50 }, d);
+    const { next } = applyAction(d, a);
+    expect(next.accounts.find((x) => x.id === 'bn')!.balance).toBe(5000);
+    const render = next.accounts.find((x) => x.name.startsWith('Render'))!;
+    expect(render.balance).toBe(5000);
+    expect(next.exchanges).toHaveLength(1);
+  });
+  it('retirar 50 y recibir 48,65 deja la pérdida en el cambio', () => {
+    let d = base();
+    const [inv] = actionFromTool('propose_exchange', { fromAccountId: 'bn', toNewAccount: { name: 'Render', kind: 'crypto', currency: 'USDT' }, sent: 50, received: 50 }, d);
+    d = applyAction(d, inv).next;
+    const rid = d.accounts.find((x) => x.name === 'Render')!.id;
+    const [out] = actionFromTool('propose_exchange', { fromAccountId: rid, toAccountId: 'bn', sent: 50, received: 48.65 }, d);
+    d = applyAction(d, out).next;
+    expect(d.accounts.find((x) => x.id === rid)!.balance).toBe(0);
+    expect(d.accounts.find((x) => x.id === 'bn')!.balance).toBe(5000 + 4865);
+  });
+  it('gasto y deuda', () => {
+    let d = base();
+    d = applyAction(d, actionFromTool('propose_movements', { items: [{ kind: 'expense', accountId: 'bn', amount: 12.5, categoryId: 'other', description: 'Café' }] }, d)[0]).next;
+    expect(d.accounts[0].balance).toBe(10000 - 1250);
+    d = applyAction(d, actionFromTool('propose_debt', { direction: 'owed', person: 'Ana', amount: 30, currency: 'USD' }, d)[0]).next;
+    expect(d.debts).toHaveLength(1);
   });
 });

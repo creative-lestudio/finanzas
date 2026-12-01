@@ -2,16 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import { Icon } from './components/icons';
 import { InstallBanner } from './components/Install';
 import { Tour } from './components/Tour';
-import { Debts } from './pages/Debts';
 import { Learn } from './pages/Learn';
 import { prefillFromUrl, type Prefill } from './lib/shortcut';
 import { consumeWidgetAdd } from './lib/native';
 import { pushWidget } from './lib/widget';
+import { aiAvailability } from './lib/ai';
 import { finishGuide, guideActive, guideComplete, newGuide } from './lib/guide';
-import { Accounts } from './pages/Accounts';
 import { bioLabel } from './lib/biometric';
 import { QuickAdd } from './components/QuickAdd';
-import { Toaster, toast } from './components/ui';
+import { Sheet, Toaster, toast } from './components/ui';
 import { VoiceSheet } from './components/Voice';
 import { demoData } from './lib/demo';
 import { emptyData } from './lib/defaults';
@@ -24,10 +23,9 @@ import { Currency } from './pages/Currency';
 import { Groups } from './pages/Groups';
 import { Health } from './pages/Health';
 import { Home } from './pages/Home';
-import { Plan } from './pages/Plan';
 import { handleBankCallback, Settings } from './pages/Settings';
 import { Subscriptions } from './pages/Subscriptions';
-import { Transactions } from './pages/Transactions';
+import { AccountsHub, PlanHub } from './pages/Hubs';
 import { AuthForm, RecoveryNotice } from './components/AuthForm';
 import { useStore } from './store';
 import { t as _t, LOCALE } from './lib/i18n';
@@ -35,13 +33,13 @@ import { t as _t, LOCALE } from './lib/i18n';
 export type Page = 'home' | 'transactions' | 'plan' | 'assistant' | 'more' | 'accounts' | 'debts' | 'learn' | 'fx' | 'groups' | 'health' | 'subs' | 'settings';
 
 const TITLES: Record<Page, string> = {
-  home: 'Posición global',
-  transactions: 'Movimientos',
-  plan: 'Presupuesto',
+  home: 'Patrimonio',
+  transactions: 'Cuentas y movimientos',
+  plan: 'Presupuestos',
   assistant: 'Asesor IA',
   more: 'Herramientas',
-  accounts: 'Cuentas',
-  debts: 'Deudas',
+  accounts: 'Cuentas y movimientos',
+  debts: 'Presupuestos y deudas',
   learn: 'Aprende',
   fx: 'Divisas',
   groups: 'Compartir',
@@ -51,11 +49,9 @@ const TITLES: Record<Page, string> = {
 };
 
 const TABS: [Page, string, string][] = [
-  ['home', 'home', 'Global'],
+  ['home', 'home', 'Patrimonio'],
   ['accounts', 'bank', 'Cuentas'],
-  ['transactions', 'list', 'Movimientos'],
-  ['plan', 'target', 'Planea'],
-  ['debts', 'scale', 'Deudas'],
+  ['plan', 'target', 'Presupuestos'],
   ['settings', 'gear', 'Ajustes'],
 ];
 
@@ -74,13 +70,16 @@ applySavedTheme();
 
 export function App() {
   const store = useStore();
-  const [page, setPage] = useState<Page>(() => {
+  const [page, setPageRaw] = useState<Page>(() => {
     const h = location.hash.slice(1) as Page;
     return h in TITLES ? h : 'home';
   });
-  const [sheet, setSheet] = useState<'add' | 'voice' | null>(null);
+  const [sheet, setSheet] = useState<'add' | 'voice' | 'advisor' | null>(null);
+  // El asesor ya no es una página: es un widget flotante disponible en todas partes.
+  const setPage = (p: Page) => (p === 'assistant' ? setSheet('advisor') : setPageRaw(p));
   const [prefill, setPrefill] = useState<Prefill | undefined>();
   // «Cambio» abre el mismo formulario de «+» ya en la pestaña de cambio de divisa.
+  const openCapture = () => (store.data && !guideActive(store.data) && aiAvailability(store.data).ok ? setSheet('advisor') : setSheet('add'));
   const openExchange = () => {
     setPrefill({ kind: 'exchange' });
     setSheet('add');
@@ -207,7 +206,7 @@ export function App() {
   );
 
   const parent = PARENT[page];
-  const tab = page === 'more' || parent ? 'settings' : page;
+  const tab = page === 'more' || parent ? 'settings' : page === 'transactions' ? 'accounts' : page === 'debts' ? 'plan' : page;
   return (
     <>
       {ambient}
@@ -243,12 +242,9 @@ export function App() {
         {page === 'home' && !(store.data && guideActive(store.data)) && <InstallBanner />}
 
         <main>
-          {page === 'home' && <Home go={setPage} openVoice={() => setSheet('voice')} openAdd={() => setSheet('add')} openExchange={openExchange} hidden={hidden} />}
-          {page === 'transactions' && <Transactions account={txAccount} />}
-          {page === 'accounts' && <Accounts onView={(id) => { setTxAccount(id); setPage('transactions'); }} onAdd={() => setSheet('add')} onExchange={openExchange} />}
-          {page === 'plan' && <Plan />}
-          {page === 'assistant' && <Assistant />}
-          {page === 'debts' && <Debts />}
+          {page === 'home' && <Home go={setPage} openVoice={() => setSheet('voice')} openAdd={openCapture} openExchange={openExchange} hidden={hidden} />}
+          {(page === 'accounts' || page === 'transactions') && <AccountsHub page={page} go={setPage} account={txAccount} onView={(id) => { setTxAccount(id); setPage('transactions'); }} onAdd={openCapture} onExchange={openExchange} />}
+          {(page === 'plan' || page === 'debts') && <PlanHub key={page} initial={page === 'debts' ? 'debts' : 'budgets'} />}
           {page === 'learn' && <Learn go={setPage} />}
           {page === 'fx' && <Currency />}
           {page === 'groups' && <Groups go={setPage} />}
@@ -274,6 +270,11 @@ export function App() {
         </main>
       </div>
 
+      {sheet === null && (
+        <button className="advisor-fab" onClick={() => setSheet('advisor')} aria-label={_t("Abrir el asesor")}>
+          <Icon name="sparkles" size={24} />
+        </button>
+      )}
       <div className="dock">
         <div className="dock-inner">
           <nav className="tabbar lg" aria-label={_t("Secciones")}>
@@ -284,7 +285,7 @@ export function App() {
               </button>
             ))}
           </nav>
-          <button className="fab lg tint" onClick={() => setSheet('add')} aria-label={_t("Añadir movimiento")} onContextMenu={(e) => { e.preventDefault(); setSheet('voice'); }}>
+          <button className="fab lg tint" onClick={openCapture} aria-label={_t("Añadir movimiento")} onContextMenu={(e) => { e.preventDefault(); setSheet('voice'); }}>
             <Icon name="plus" size={28} stroke={2.4} />
           </button>
         </div>
@@ -297,6 +298,11 @@ export function App() {
       )}
       {sheet === 'add' && <QuickAdd prefill={prefill} onClose={() => { setSheet(null); setPrefill(undefined); }} onVoice={() => setSheet('voice')} />}
       {sheet === 'voice' && <VoiceSheet onClose={() => setSheet(null)} />}
+      {sheet === 'advisor' && (
+        <Sheet title={_t("Anotar o preguntar")} onClose={() => setSheet(null)}>
+          <Assistant embedded onManual={() => setSheet('add')} />
+        </Sheet>
+      )}
       {tour && <Tour onClose={closeTour} />}
       <Toaster />
     </>

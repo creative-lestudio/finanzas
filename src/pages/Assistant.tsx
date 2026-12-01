@@ -2,7 +2,10 @@ import type Anthropic from '@anthropic-ai/sdk';
 import { useEffect, useRef, useState } from 'react';
 import { CoachAvatar, COACH } from '../components/Coach';
 import { CatBadge, Icon } from '../components/icons';
+import { ActionCard } from '../components/ActionCard';
 import { Markdown, toast } from '../components/ui';
+import { listen, speechSupported } from '../lib/voice';
+import { scanReceipt } from '../lib/receipt';
 import { advisorTurn, aiAvailability, type Proposal } from '../lib/ai';
 import { formatMoney, today, uid } from '../lib/money';
 import { useStore } from '../store';
@@ -16,6 +19,7 @@ interface ChatItem {
 }
 
 const SUGGESTIONS: [string, string, string][] = [
+  ['mic', 'Registrar con voz o texto', 'Ejemplo: «Acabo de invertir 50 USDT de Binance en Render». Te lo apunto para que confirmes.'],
   ['list', 'Revisar mis gastos', 'Revisa mis gastos de este mes y dime en qué puedo recortar.'],
   ['piggy', 'Planificar un ahorro', 'Ayúdame a crear una meta de ahorro realista con mis ingresos.'],
   ['trend', 'Analizar mis inversiones', 'Analiza mis inversiones y dime si voy bien para mis metas.'],
@@ -33,13 +37,18 @@ export function askAdvisor(question: string) {
 }
 
 /** Asesor financiero con IA: analiza tus datos, propone presupuestos y metas, y te ayuda a decidir. */
-export function Assistant() {
+export function Assistant({ embedded = false, onManual }: { embedded?: boolean; onManual?: () => void }) {
   const { data, update } = useStore();
   const [items, setItems] = useState<ChatItem[]>(memory.items);
   const [history, setHistory] = useState(memory.history);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const end = useRef<HTMLDivElement>(null);
+  const [live, setLive] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const scanRef = useRef<HTMLInputElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const stopListen = useRef<() => void>(() => {});
   const avail = aiAvailability(data);
 
   useEffect(() => {
@@ -54,6 +63,33 @@ export function Assistant() {
     memory = { ...memory, items, history };
     end.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [items, history]);
+
+  const dictate = () => {
+    if (live) { stopListen.current(); setLive(false); return; }
+    setLive(true);
+    stopListen.current = listen(
+      (t, final) => {
+        if (t) setInput(t);
+        if (final) { setLive(false); if (t.trim()) void send(t); }
+      },
+      (msg) => { setLive(false); toast(msg); },
+    );
+  };
+
+  const scan = async (file?: File) => {
+    if (!file) return;
+    setScanning(true);
+    try {
+      const r = await scanReceipt(data, file);
+      if (!r.amount) { toast(_t("No pude leer el importe. Prueba con otra foto más de frente y con buena luz.")); return; }
+      void send(`He escaneado un recibo: ${r.merchant ?? 'comercio sin nombre'}, ${r.amount} ${r.currency ?? data.settings.currency}${r.date ? `, fecha ${r.date}` : ''}${r.category ? `, categoría probable ${r.category}` : ''}. Regístralo como gasto.`);
+    } catch (e) {
+      toast(e instanceof Error && e.message ? e.message : 'No se pudo leer el recibo.');
+    } finally {
+      setScanning(false);
+      if (scanRef.current) scanRef.current.value = '';
+    }
+  };
 
   const send = async (text: string) => {
     const q = text.trim();
@@ -74,6 +110,7 @@ export function Assistant() {
 
   const apply = (itemIdx: number, pIdx: number) => {
     const p = items[itemIdx].proposals![pIdx];
+    if (p.type === 'action') return;
     if (p.type === 'budgets') {
       update((d) => {
         const budgets = [...d.budgets];
@@ -127,6 +164,7 @@ export function Assistant() {
         <div className="card glass mt">
           <p className="small" style={{ marginTop: 0, color: 'var(--warn)' }}>{avail.reason}</p>
           <p className="small secondary">{_t("Analizo tus gastos, propongo presupuestos y metas medibles y te ayudo a decidir con tus propios números.")}</p>
+          {onManual && <button className="btn primary block mb" onClick={onManual}>{_t("Anotar con el formulario manual")}</button>}
           <p className="tiny muted" style={{ marginBottom: 0 }}>{_t("Actívalo en Ajustes → Inteligencia artificial. Se envía un resumen de tus finanzas a Claude (Anthropic); nunca contraseñas ni IBAN.")}</p>
         </div>
       </>
@@ -141,9 +179,15 @@ export function Assistant() {
             <img src={COACH.hola} alt={_t("Tu asistente financiero saludando")} />
             <div className="bubble"><b>{_t("¡Hola!")}</b>{_t("Soy tu asistente financiero. ¿En qué puedo ayudarte hoy?")}</div>
           </div>
+          <input ref={scanRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => void scan(e.target.files?.[0])} />
+          <div className="capture">
+            <button onClick={() => box.current?.focus()}><span className="qi lg"><Icon name="edit" size={22} /></span>{_t("Apunta")}</button>
+            {speechSupported() && <button onClick={dictate}><span className="qi lg"><Icon name="mic" size={22} /></span>{live ? _t("Detener") : _t("Dicta")}</button>}
+            <button onClick={() => scanRef.current?.click()} disabled={scanning}><span className="qi lg"><Icon name="receipt" size={22} /></span>{scanning ? _t("Leyendo…") : _t("Escanear imagen")}</button>
+          </div>
           <div className="suggest">
             {SUGGESTIONS.map(([icon, label, q]) => (
-              <button key={label} onClick={() => void send(q)}>
+              <button key={label} onClick={() => (icon === 'mic' ? setInput('Acabo de invertir 50 USDT de Binance en Render') : void send(q))}>
                 <span className="si"><Icon name={icon} size={17} /></span>
                 {label}
                 <Icon name="chevron" size={15} className="chev" />
@@ -164,7 +208,9 @@ export function Assistant() {
             ) : (
               <div className="msg user">{it.text}</div>
             )}
-            {it.proposals?.map((p, j) => (
+            {it.proposals?.map((p, j) => p.type === 'action' ? (
+              <ActionCard key={j} action={p.action} done={!!it.applied?.[j]} onDone={() => setItems((x) => x.map((y, k) => (k === i ? { ...y, applied: y.applied!.map((a, m) => (m === j ? true : a)) } : y)))} />
+            ) : (
               <div key={j} className="card glass" style={{ alignSelf: 'stretch', marginBottom: 0 }}>
                 {p.type === 'budgets' ? (
                   <>
@@ -218,10 +264,12 @@ export function Assistant() {
         <div ref={end} />
       </div>
 
-      <form className="composer lg" onSubmit={(e) => { e.preventDefault(); void send(input); }}>
-        <textarea rows={1} placeholder={_t("Pregúntame lo que quieras…")} value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(input); } }} aria-label={_t("Mensaje")} />
+      <form className={`composer lg${embedded ? ' embedded' : ''}`} onSubmit={(e) => { e.preventDefault(); void send(input); }}>
+        <textarea ref={box} rows={1} placeholder={_t("Cuéntame un gasto, ingreso, inversión o deuda, o pregúntame…")} value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(input); } }} aria-label={_t("Mensaje")} />
+        {speechSupported() && <button type="button" className={`icon-btn ${live ? 'live' : ''}`} onClick={dictate} aria-label={live ? _t("Detener") : _t("Hablar")} style={{ background: live ? 'var(--bad)' : 'var(--surface)', color: live ? '#fff' : 'inherit' }}><Icon name="mic" size={20} stroke={2.2} /></button>}
         <button className="icon-btn" disabled={busy || !input.trim()} aria-label={_t("Enviar")}><Icon name="send" size={20} stroke={2.4} /></button>
       </form>
+      {onManual && <button className="btn ghost block small muted mt" onClick={onManual}>{_t("Prefiero el formulario manual")}</button>}
       {items.length > 0 && (
         <button className="btn ghost block small muted mt" onClick={() => { setItems([]); setHistory([]); }}>{_t("Nueva conversación")}</button>
       )}

@@ -6,7 +6,7 @@ import { GuideCard } from '../components/GuideCard';
 import { LearnCard, MentorCard } from '../components/MentorCard';
 import { ProfileCard } from '../components/ProfileQuestions';
 import { guideActive } from '../lib/guide';
-import { debtTotals, remainingOf } from '../lib/debts';
+import { debtTotals } from '../lib/debts';
 import { BiometricPrompt, SyncBanner } from '../components/SyncBanner';
 import { Setup } from '../components/Setup';
 import { CatBadge, GoalIcon, Icon } from '../components/icons';
@@ -105,13 +105,6 @@ export function Home({ go, openVoice, openAdd, openExchange, hidden }: { go: (p:
       {!needsSetup && !guideActive(data) && !data.settings.profile && <ProfileCard onSave={(profile) => update((d) => ({ ...d, settings: { ...d.settings, profile } }))} />}
       {!needsSetup && !guideActive(data) && <MentorCard go={go} />}
       {!needsSetup && !guideActive(data) && <LearnCard go={go} />}
-      {(data.debts ?? []).some((d) => remainingOf(d) > 0) && !guideActive(data) && (
-        <div className="card glass row tap" style={{ padding: 14, cursor: 'pointer' }} onClick={() => go('debts')} role="button">
-          <span className="icon accent"><Icon name="scale" size={20} /></span>
-          <div className="grow small"><b>{_t("Deudas")}</b><div className="muted">{_t("Debo")} {formatMoney(debtTotals(data).owe, base)} {_t("· Me deben")} {formatMoney(debtTotals(data).owed, base)}{debtTotals(data).overdue > 0 ? ` · ${debtTotals(data).overdue} vencida(s)` : ''}</div></div>
-          <Icon name="chevron" size={18} className="chev" />
-        </div>
-      )}
       {/* Tarjetas deslizables: patrimonio, posición global y inversiones */}
       <div className="carousel" tabIndex={0} role="region" ref={carousel} onScroll={onScroll} aria-label={_t("Tus saldos")}>
         <section className="balance b1" onClick={() => go('accounts')} aria-label={_t("Patrimonio neto")}>
@@ -147,6 +140,19 @@ export function Home({ go, openVoice, openAdd, openExchange, hidden }: { go: (p:
         {['Patrimonio', 'Posición global', 'Inversiones'].map((l, i) => (
           <button key={l} className={slide === i ? 'on' : ''} onClick={() => goSlide(i)} aria-label={_t(l)} aria-selected={slide === i} role="tab" />
         ))}
+      </div>
+
+      {/* Deudas y préstamos, siempre a la vista */}
+      <div className="grid2 mb" style={{ marginTop: 6 }}>
+        <div className="card glass tap" style={{ padding: 14, marginBottom: 0 }} onClick={() => go('debts')} role="button">
+          <div className="eyebrow row" style={{ gap: 6 }}><Icon name="arrowUp" size={14} /> {_t("Deudas · debo")}</div>
+          <div className="mid neg">{formatMoney(debtTotals(data).owe, base)}</div>
+          {debtTotals(data).overdue > 0 && <div className="tiny neg">{debtTotals(data).overdue} {_t("vencida(s)")}</div>}
+        </div>
+        <div className="card glass tap" style={{ padding: 14, marginBottom: 0 }} onClick={() => go('debts')} role="button">
+          <div className="eyebrow row" style={{ gap: 6 }}><Icon name="arrowDown" size={14} /> {_t("Préstamos · me deben")}</div>
+          <div className="mid pos">{formatMoney(debtTotals(data).owed, base)}</div>
+        </div>
       </div>
 
       <div className="quick">

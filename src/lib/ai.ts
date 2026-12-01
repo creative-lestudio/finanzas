@@ -1,4 +1,5 @@
 import type Anthropic from '@anthropic-ai/sdk';
+import { actionFromTool, type Action } from './actions';
 import { budgetStatus } from './budgets';
 import { accountBase, fxSummary } from './fx';
 import { goalProgress } from './goals';
@@ -128,7 +129,7 @@ export function financialSnapshot(data: AppData): Record<string, unknown> {
     fecha: now,
     monedaPrincipal: data.settings.currency,
     patrimonio: { neto: n(nw.net), activos: n(nw.assets), deudas: n(nw.liabilities), liquidez: n(nw.liquid) },
-    cuentas: data.accounts.map((a) => ({ nombre: a.name, tipo: a.kind, moneda: a.currency, saldo: n(a.balance), saldoEnPrincipal: n(accountBase(data, a, now)) })),
+    cuentas: data.accounts.map((a) => ({ id: a.id, nombre: a.name, tipo: a.kind, moneda: a.currency, saldo: n(a.balance), saldoEnPrincipal: n(accountBase(data, a, now)) })),
     meses: months,
     presupuestos: budgetStatus(data, month, day).map((b) => ({ categoria: cat(b.budget.categoryId), categoriaId: b.budget.categoryId, tope: n(b.limit), gastado: n(b.spent), estado: b.state })),
     metas: data.goals.map((g) => {
@@ -143,7 +144,8 @@ export function financialSnapshot(data: AppData): Record<string, unknown> {
       porPlataforma: fx.byPlatform.map((p) => ({ plataforma: p.platform, operaciones: p.count, diferenciaMediaPct: Math.round(p.avgPct * 1000) / 10 })),
       ingresosATasaOficial: fx.incomes.slice(0, 6).map((i) => ({ fecha: i.transaction.date, nominal: `${n(i.nominal)} ${i.nominalCurrency}`, recibido: `${n(i.received)} ${i.receivedCurrency}`, tasaPagada: i.paidRate, tasaMercado: i.marketRate, diferencia: i.diff === null ? null : `${n(i.diff)} ${i.nominalCurrency}` })),
     },
-    categoriasDisponibles: data.categories.filter((c) => c.kind === 'expense').map((c) => ({ id: c.id, nombre: c.name })),
+    categoriasDisponibles: data.categories.filter((c) => c.kind !== 'transfer').map((c) => ({ id: c.id, nombre: c.name, tipo: c.kind })),
+    deudas: data.debts.map((d) => ({ persona: d.person, tipo: d.direction === 'owed' ? 'me deben' : 'debo', importe: n(d.amount), moneda: d.currency, pagado: n(d.payments.reduce((x, p) => x + p.amount, 0)) })),
   };
 }
 
@@ -155,6 +157,15 @@ Recibirás una foto de las finanzas del usuario en JSON (importes en su moneda p
 - Plantear metas de ahorro o inversión medibles (cifra, fecha, aportación mensual).
 - Ayudar a decidir (¿me lo puedo permitir?, ¿qué deuda pago primero?, ¿dónde cambio mis divisas?).
 - Si tiene ingresos en bolívares u otras monedas, tener en cuenta la diferencia entre tasa oficial (BCV) y de mercado, y las comisiones de plataformas como Wise o Binance P2P.
+
+MODO ASISTENTE (registrar lo que el usuario cuenta): cuando el usuario describa algo que ha hecho con su dinero, conviértelo en propuestas con las herramientas; NUNCA digas que ya está registrado, él lo confirma o edita en una tarjeta.
+- Gasto o ingreso → propose_movements (varios a la vez si cuenta varios).
+- Mover dinero entre cuentas, invertir, retirar una inversión, cambiar de moneda, retirar de un exchange → propose_exchange. Las inversiones son cuentas de tipo investment (bolsa, fondos) o crypto (cripto) con el nombre del activo, p. ej. «Render (RENDER)» en moneda USDT. Si la cuenta no existe, crea una con fromNewAccount/toNewAccount en lugar de inventar un id.
+- «Invertí 50 USDT de Binance en Render» → sale 50 USDT de la cuenta de Binance USDT y entra 50 en la cuenta de inversión RENDER (sent=50, received=50).
+- «Retiré mi inversión de 50 de Render y la cambié a USDT por 48,65» → sale 50 de la inversión y entran 48,65 en USDT (sent=50, received=48,65); la diferencia es lo perdido: dilo en tu respuesta («has perdido 1,35»).
+- Deuda que alguien te debe o que debes → propose_debt.
+- Usa los id de «cuentas» y «categoriasDisponibles» de la foto; si falta un dato clave (importe, a qué cuenta se refiere y hay dudas), pregunta antes. La fecha es hoy salvo que diga otra (formato YYYY-MM-DD). Importes en unidades, no céntimos.
+- Tras proponer, responde con una frase corta resumiendo qué has entendido.
 
 Cuando propongas presupuestos o metas concretos, usa las herramientas propose_budgets o propose_goal: el usuario verá un botón para aplicarlos. No digas que ya están aplicados.
 
@@ -206,11 +217,75 @@ export const ADVISOR_TOOLS: Anthropic.Beta.BetaTool[] = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'propose_movements',
+    description: 'Propone registrar uno o varios gastos o ingresos. El usuario los revisa y confirma.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        items: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              kind: { type: 'string', enum: ['expense', 'income'] },
+              accountId: { type: 'string', description: 'id de una cuenta existente de la foto; vacío si hay que crearla' },
+              newAccount: { type: 'object', properties: { name: { type: 'string' }, kind: { type: 'string', enum: ['checking', 'savings', 'card', 'cash', 'investment', 'crypto', 'loan'] }, currency: { type: 'string' } } },
+              amount: { type: 'number', description: 'importe positivo en unidades de la moneda de la cuenta' },
+              categoryId: { type: 'string' },
+              description: { type: 'string' },
+              date: { type: 'string', description: 'YYYY-MM-DD' },
+            },
+            required: ['kind', 'amount', 'categoryId', 'description'],
+          },
+        },
+      },
+      required: ['items'],
+    },
+  },
+  {
+    name: 'propose_exchange',
+    description: 'Propone mover dinero entre dos cuentas: transferencia, inversión, retirada de una inversión o cambio de divisa. Resta `sent` de la cuenta de origen y suma `received` a la de destino; la diferencia es lo perdido.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        fromAccountId: { type: 'string' },
+        fromNewAccount: { type: 'object', properties: { name: { type: 'string' }, kind: { type: 'string', enum: ['checking', 'savings', 'card', 'cash', 'investment', 'crypto', 'loan'] }, currency: { type: 'string' } } },
+        toAccountId: { type: 'string' },
+        toNewAccount: { type: 'object', properties: { name: { type: 'string' }, kind: { type: 'string', enum: ['checking', 'savings', 'card', 'cash', 'investment', 'crypto', 'loan'] }, currency: { type: 'string' } } },
+        sent: { type: 'number', description: 'lo que sale de la cuenta de origen, en su moneda' },
+        received: { type: 'number', description: 'lo que entra en la cuenta de destino, en su moneda' },
+        platform: { type: 'string', description: 'Wise, Binance P2P, Zelle, Banco, Efectivo, Otra…' },
+        date: { type: 'string', description: 'YYYY-MM-DD' },
+        note: { type: 'string' },
+      },
+      required: ['sent', 'received'],
+    },
+  },
+  {
+    name: 'propose_debt',
+    description: 'Propone anotar una deuda: alguien le debe al usuario (owed) o el usuario debe (owe).',
+    input_schema: {
+      type: 'object',
+      properties: {
+        direction: { type: 'string', enum: ['owed', 'owe'] },
+        person: { type: 'string' },
+        title: { type: 'string' },
+        amount: { type: 'number' },
+        currency: { type: 'string' },
+        dueDate: { type: 'string', description: 'YYYY-MM-DD, opcional' },
+      },
+      required: ['direction', 'person', 'amount', 'currency'],
+    },
+  },
 ];
 
 export type Proposal =
+  | { type: 'action'; action: Action }
   | { type: 'budgets'; budgets: { categoryId: string; limit: number; reason: string }[] }
   | { type: 'goal'; goal: { name: string; kind: 'savings' | 'investment' | 'debt' | 'purchase'; target: number; currency: string; deadline: string; monthlyPlan: number; expectedReturn: number; reason: string } };
+
+const ACTION_TOOLS = new Set(['propose_movements', 'propose_exchange', 'propose_debt']);
 
 export interface AdvisorTurn {
   messages: Anthropic.Beta.BetaMessageParam[];
@@ -241,7 +316,8 @@ export async function advisorTurn(data: AppData, history: Anthropic.Beta.BetaMes
     for (const block of res.content) {
       if (block.type !== 'tool_use') continue;
       const input = block.input as Record<string, unknown>;
-      if (block.name === 'propose_budgets') proposals.push({ type: 'budgets', budgets: (input.budgets as Extract<Proposal, { type: 'budgets' }>['budgets']) ?? [] });
+      if (ACTION_TOOLS.has(block.name)) for (const action of actionFromTool(block.name, input, data)) proposals.push({ type: 'action', action });
+      else if (block.name === 'propose_budgets') proposals.push({ type: 'budgets', budgets: (input.budgets as Extract<Proposal, { type: 'budgets' }>['budgets']) ?? [] });
       else if (block.name === 'propose_goal') proposals.push({ type: 'goal', goal: input as Extract<Proposal, { type: 'goal' }>['goal'] });
       results.push({ type: 'tool_result', tool_use_id: block.id, content: 'Propuesta mostrada al usuario con un botón para aplicarla. Aún no está aplicada.' });
     }
@@ -260,7 +336,8 @@ async function previewAdvisorTurn(data: AppData, history: Anthropic.Beta.BetaMes
     description: t.description ?? '',
     inputSchema: t.input_schema as Record<string, unknown>,
     execute: (input) => {
-      if (t.name === 'propose_budgets') proposals.push({ type: 'budgets', budgets: (input.budgets as Extract<Proposal, { type: 'budgets' }>['budgets']) ?? [] });
+      if (ACTION_TOOLS.has(t.name)) for (const action of actionFromTool(t.name, input, data)) proposals.push({ type: 'action', action });
+      else if (t.name === 'propose_budgets') proposals.push({ type: 'budgets', budgets: (input.budgets as Extract<Proposal, { type: 'budgets' }>['budgets']) ?? [] });
       else proposals.push({ type: 'goal', goal: input as Extract<Proposal, { type: 'goal' }>['goal'] });
       return 'Propuesta mostrada al usuario con un botón para aplicarla. Aún no está aplicada.';
     },

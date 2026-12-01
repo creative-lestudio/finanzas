@@ -15,11 +15,12 @@ import { decisionAdvice } from '../lib/mentor';
 import { useStore } from '../store';
 import { t as _t } from '../lib/i18n';
 
-export function Plan() {
+export function Plan({ tab: forced }: { tab?: 'budgets' | 'goals' | 'recurring' | 'auto' } = {}) {
   const { data, update } = useStore();
   const now = today();
   const month = now.slice(0, 7);
-  const [tab, setTab] = useState<'budgets' | 'goals' | 'recurring' | 'auto'>('budgets');
+  const [own, setTab] = useState<'budgets' | 'goals' | 'recurring' | 'auto'>('budgets');
+  const tab = forced ?? own;
   const [editBudget, setEditBudget] = useState<Partial<Budget> | null>(null);
   const [editGoal, setEditGoal] = useState<Partial<Goal> | null>(null);
   const [moveGoal, setMoveGoal] = useState<Goal | null>(null);
@@ -37,7 +38,7 @@ export function Plan() {
   return (
     <>
       {tab === 'budgets' && <GuideTip task="budget" />}
-      <Segmented value={tab} onChange={setTab} options={[['budgets', 'Presupuestos'], ['goals', 'Metas'], ['recurring', 'Fijos'], ['auto', 'Ahorro']]} />
+      {!forced && <Segmented value={tab} onChange={setTab} options={[['budgets', 'Presupuestos'], ['goals', 'Metas'], ['recurring', 'Fijos'], ['auto', 'Ahorro']]} />}
       {tab === 'recurring' && <RecurringTab />}
 
       {tab === 'budgets' && (

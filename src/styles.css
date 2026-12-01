@@ -656,3 +656,15 @@ table.simple td.r, table.simple th.r { text-align: right; }
 .tabbar.lg { box-shadow: 0 10px 30px -12px color-mix(in srgb, var(--accent) 45%, transparent); }
 .fab { background: linear-gradient(145deg, var(--accent), color-mix(in srgb, var(--accent) 60%, #000)); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent), 0 12px 26px -8px color-mix(in srgb, var(--accent) 70%, transparent); }
 @media (max-width: 430px) { .tabbar button svg { padding: 3px 6px; } }
+
+/* Asesor flotante */
+.composer.embedded { bottom: 0; }
+.advisor-fab { position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: calc(104px + env(safe-area-inset-bottom)); z-index: 19; width: 52px; height: 52px; border-radius: 50%; border: none; display: grid; place-items: center; cursor: pointer; color: var(--accent-ink); background: var(--lg-strong); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent), 0 10px 24px -8px rgb(3 10 25 / 0.35); transition: transform 0.3s var(--spring); }
+.advisor-fab:active { transform: scale(0.9); }
+.advisor-fab::after { content: ''; position: absolute; top: 9px; right: 9px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--lg-strong); }
+.sheet.tall { height: 92dvh; display: flex; flex-direction: column; }
+.seg.scroll { overflow-x: auto; scrollbar-width: none; } .seg.scroll button { flex: none; padding-inline: 14px; }
+.capture { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 4px 0 16px; }
+.capture button { border: none; background: none; display: grid; justify-items: center; gap: 8px; font-size: 12.5px; font-weight: 600; cursor: pointer; color: var(--text-2); padding: 0; transition: transform 0.3s var(--spring); }
+.capture button:active { transform: scale(0.94); }
+.capture .qi { width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; color: var(--accent-ink); }
