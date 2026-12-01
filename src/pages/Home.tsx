@@ -1,6 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
 import type { Page } from '../App';
-import { COACH } from '../components/Coach';
 import { AccountLogo } from '../components/AccountLogo';
 import { GuideCard } from '../components/GuideCard';
 import { LearnCard, MentorCard } from '../components/MentorCard';
@@ -12,7 +11,6 @@ import { Setup } from '../components/Setup';
 import { CatBadge, GoalIcon, Icon } from '../components/icons';
 import { Money } from '../components/ui';
 import { budgetStatus } from '../lib/budgets';
-import { coachTip } from '../lib/coach';
 import { spendByParent } from '../lib/families';
 import { accountBase, fxSummary } from '../lib/fx';
 import { goalProgress, GOAL_STATUS_LABEL } from '../lib/goals';
@@ -22,7 +20,6 @@ import { addMonths, formatMoney, today } from '../lib/money';
 import { applyGoalMovement, savingProposals } from '../lib/savings';
 import type { Account } from '../lib/types';
 import { useStore } from '../store';
-import { askAdvisor } from './Assistant';
 import { t as _t, LOCALE } from '../lib/i18n';
 
 const MONTH_SHORT = new Intl.DateTimeFormat(LOCALE, { month: 'short' });
@@ -66,7 +63,6 @@ export function Home({ go, openVoice, openAdd, openExchange, hidden }: { go: (p:
       health: healthReport(data, month, day),
       fx: fxSummary(data, addMonths(month, -2)),
       goals: data.goals.map((g) => goalProgress(data, g)).slice(0, 3),
-      tip: coachTip(data, month, day),
       investGoals: data.goals.filter((g) => g.kind === 'investment').map((g) => goalProgress(data, g)),
     };
   }, [data, month, day, now]);
@@ -102,9 +98,6 @@ export function Home({ go, openVoice, openAdd, openExchange, hidden }: { go: (p:
       {/* Face ID, instalar y sincronizar solo se ofrecen cuando ya conoces la app */}
       {!needsSetup && !guideActive(data) && <SyncBanner go={go} />}
       {!needsSetup && !guideActive(data) && <BiometricPrompt />}
-      {!needsSetup && !guideActive(data) && !data.settings.profile && <ProfileCard onSave={(profile) => update((d) => ({ ...d, settings: { ...d.settings, profile } }))} />}
-      {!needsSetup && !guideActive(data) && <MentorCard go={go} />}
-      {!needsSetup && !guideActive(data) && <LearnCard go={go} />}
       {/* Tarjetas deslizables: patrimonio, posición global y inversiones */}
       <div className="carousel" tabIndex={0} role="region" ref={carousel} onScroll={onScroll} aria-label={_t("Tus saldos")}>
         <section className="balance b1" onClick={() => go('accounts')} aria-label={_t("Patrimonio neto")}>
@@ -127,7 +120,7 @@ export function Home({ go, openVoice, openAdd, openExchange, hidden }: { go: (p:
           <div className="label"><Icon name="trend" size={16} /> {_t("Inversiones")}</div>
           <div className="amount">{formatMoney(view.investTotal, base)}</div>
           <div className="meta">
-            {view.investGoals[0] ? `${Math.round(view.investGoals[0].ratio * 100)} % de «${view.investGoals[0].goal.name}»` : `${view.investAccounts.length} posiciones`}
+            {view.investGoals[0] ? _t("{pct} % de «{name}»", { pct: Math.round(view.investGoals[0].ratio * 100), name: view.investGoals[0].goal.name }) : `${view.investAccounts.length} ${_t("posiciones")}`}
           </div>
           <div className="rows">
             {view.investAccounts.length ? view.investAccounts.slice(0, 4).map((a) => (
@@ -146,7 +139,7 @@ export function Home({ go, openVoice, openAdd, openExchange, hidden }: { go: (p:
       <div className="grid2 mb" style={{ marginTop: 6 }}>
         <div className="card glass tap" style={{ padding: 14, marginBottom: 0 }} onClick={() => go('debts')} role="button">
           <div className="eyebrow row" style={{ gap: 6 }}><Icon name="arrowUp" size={14} /> {_t("Deudas · debo")}</div>
-          <div className="mid neg">{formatMoney(debtTotals(data).owe, base)}</div>
+          <div className="mid neg">{formatMoney(view.nw.liabilities, base)}</div>
           {debtTotals(data).overdue > 0 && <div className="tiny neg">{debtTotals(data).overdue} {_t("vencida(s)")}</div>}
         </div>
         <div className="card glass tap" style={{ padding: 14, marginBottom: 0 }} onClick={() => go('debts')} role="button">
@@ -168,15 +161,6 @@ export function Home({ go, openVoice, openAdd, openExchange, hidden }: { go: (p:
         ))}
       </div>
 
-      {/* El asistente comenta tus números */}
-      <div className="insight glass" onClick={() => { askAdvisor(view.tip.ask); go('assistant'); }} role="button" tabIndex={0}>
-        <img src={COACH[view.tip.pose]} alt="" />
-        <div className="txt">
-          <b>{view.tip.title}</b>
-          <div>{hidden ? _t("Toca para hablar con tu asistente.") : view.tip.text}</div>
-        </div>
-      </div>
-
       <div className="card glass" style={{ marginTop: 14 }}>
         <div className="card-head">
           <h2>{_t("Este mes")}</h2>
@@ -192,7 +176,7 @@ export function Home({ go, openVoice, openAdd, openExchange, hidden }: { go: (p:
             <div className="mid neg">{formatMoney(view.sum.expenses)}</div>
           </div>
         </div>
-        {view.prev.expenses > 0 && (
+        {view.prev.expenses > 0 && Number(now.slice(8)) >= 8 && (
           <div className={`small ${delta > 0 ? 'neg' : 'pos'}`} style={{ marginTop: 6 }}>{delta > 0 ? '+' : ''}{(delta * 100).toFixed(0)} {_t("% de gasto frente al mes anterior")}</div>
         )}
         {view.families.length > 0 && (
@@ -221,6 +205,7 @@ export function Home({ go, openVoice, openAdd, openExchange, hidden }: { go: (p:
         </div>
       </div>
 
+      {!needsSetup && !guideActive(data) && <MentorCard go={go} />}
       {view.sum.missingRates.size > 0 && (
         <div className="alert warning small tap" onClick={() => go('fx')}>
           <Icon name="alert" size={18} />
@@ -266,79 +251,85 @@ export function Home({ go, openVoice, openAdd, openExchange, hidden }: { go: (p:
         </>
       )}
 
-      {(view.fx.exchanges.length > 0 || view.fx.incomes.length > 0) && (
-        <div className="card glass" onClick={() => go('fx')} style={{ cursor: 'pointer', marginTop: 14 }}>
-          <div className="card-head"><h2>{_t("Cambio de divisa · 3 meses")}</h2><Icon name="chevron" size={16} className="chev" /></div>
-          <div className={`mid ${view.fx.total < 0 ? 'neg' : 'pos'}`}>{formatMoney(view.fx.total)}</div>
-          <div className="small muted">{_t("Frente a tus tasas de referencia, comisiones incluidas.")}</div>
-        </div>
-      )}
+      <details className="more-home">
+        <summary>{_t("Más análisis")}</summary>
+        {(view.fx.exchanges.length > 0 || view.fx.incomes.length > 0) && (
+          <div className="card glass" onClick={() => go('fx')} style={{ cursor: 'pointer', marginTop: 14 }}>
+            <div className="card-head"><h2>{_t("Cambio de divisa · 3 meses")}</h2><Icon name="chevron" size={16} className="chev" /></div>
+            <div className={`mid ${view.fx.total < 0 ? 'neg' : 'pos'}`}>{formatMoney(view.fx.total)}</div>
+            <div className="small muted">{_t("Frente a tus tasas de referencia, comisiones incluidas.")}</div>
+          </div>
+        )}
 
-      {view.proposals.length > 0 && (
-        <div className="card glass" style={{ marginTop: 14 }}>
-          <h2>{_t("Ahorro automático")}</h2>
-          <p className="small secondary" style={{ marginTop: 0 }}>{_t("Puedes apartar")} <b className="pos">{formatMoney(totalProposal)}</b> {_t("este mes sin notarlo.")}</p>
-          <ul className="list plain small">
-            {view.proposals.map((p, i) => (
-              <li key={i} style={{ minHeight: 44 }}>
-                <span className="grow">{p.detail} <span className="muted">· {data.goals.find((g) => g.id === p.goalId)?.name}</span></span>
-                <Money cents={p.amount} tone="income" />
-              </li>
-            ))}
-          </ul>
-          <button className="btn primary block mt" onClick={() => update((d) => view.proposals.reduce((acc, p) => applyGoalMovement(acc, p.goalId, p.amount, p.reason, now), d))}>{_t("Apartar a mis huchas")}</button>
-        </div>
-      )}
+        {view.proposals.length > 0 && (
+          <div className="card glass" style={{ marginTop: 14 }}>
+            <h2>{_t("Ahorro automático")}</h2>
+            <p className="small secondary" style={{ marginTop: 0 }}>{_t("Puedes apartar")} <b className="pos">{formatMoney(totalProposal)}</b> {_t("este mes sin notarlo.")}</p>
+            <ul className="list plain small">
+              {view.proposals.map((p, i) => (
+                <li key={i} style={{ minHeight: 44 }}>
+                  <span className="grow">{p.detail} <span className="muted">· {data.goals.find((g) => g.id === p.goalId)?.name}</span></span>
+                  <Money cents={p.amount} tone="income" />
+                </li>
+              ))}
+            </ul>
+            <button className="btn primary block mt" onClick={() => update((d) => view.proposals.reduce((acc, p) => applyGoalMovement(acc, p.goalId, p.amount, p.reason, now), d))}>{_t("Apartar a mis huchas")}</button>
+          </div>
+        )}
 
-      {view.goals.length > 0 && (
-        <div className="card glass" onClick={() => go('plan')} style={{ cursor: 'pointer' }}>
-          <div className="card-head"><h2>{_t("Metas")}</h2><Icon name="chevron" size={16} className="chev" /></div>
-          <div className="stack">
-            {view.goals.map((p) => (
-              <div key={p.goal.id}>
-                <div className="row between small" style={{ marginBottom: 8 }}>
-                  <span className="row ellipsis" style={{ gap: 8 }}><span style={{ color: 'var(--accent-ink)' }}><GoalIcon icon={p.goal.icon} size={17} /></span>{p.goal.name}</span>
-                  <span className={`badge ${p.status}`}>{GOAL_STATUS_LABEL[p.status]}</span>
+        {view.goals.length > 0 && (
+          <div className="card glass" onClick={() => go('plan')} style={{ cursor: 'pointer' }}>
+            <div className="card-head"><h2>{_t("Metas")}</h2><Icon name="chevron" size={16} className="chev" /></div>
+            <div className="stack">
+              {view.goals.map((p) => (
+                <div key={p.goal.id}>
+                  <div className="row between small" style={{ marginBottom: 8 }}>
+                    <span className="row ellipsis" style={{ gap: 8 }}><span style={{ color: 'var(--accent-ink)' }}><GoalIcon icon={p.goal.icon} size={17} /></span>{p.goal.name}</span>
+                    <span className={`badge ${p.status}`}>{GOAL_STATUS_LABEL[p.status]}</span>
+                  </div>
+                  <div className={`meter ${p.status === 'behind' ? 'warning' : p.status === 'done' || p.status === 'ahead' ? 'ok' : ''}`}><div style={{ width: `${p.ratio * 100}%` }} /></div>
                 </div>
-                <div className={`meter ${p.status === 'behind' ? 'warning' : p.status === 'done' || p.status === 'ahead' ? 'ok' : ''}`}><div style={{ width: `${p.ratio * 100}%` }} /></div>
-              </div>
-            ))}
+              ))}
+            </div>
+          </div>
+        )}
+
+        {view.ants.byMerchant.length > 0 && (
+          <div className="card glass">
+            <h2>{_t("Gastos hormiga · 30 días")}</h2>
+            <p className="small secondary" style={{ marginTop: 0 }}>
+              {view.ants.count} {_t("compras pequeñas suman")} <b className="neg">{formatMoney(view.ants.total)}</b>{_t(": unos")} <b className="neg">{formatMoney(view.ants.yearly)}</b> {_t("al año.")}
+            </p>
+            <ul className="list plain small">
+              {view.ants.byMerchant.slice(0, 3).map((m) => (
+                <li key={m.key} style={{ minHeight: 44 }}>
+                  <span className="grow ellipsis">{m.name}</span>
+                  <span className="muted">{m.count} {_t("veces")}</span>
+                  <Money cents={-m.total} sign />
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        <div className="grid2">
+          <div className="card glass" onClick={() => go('health')} style={{ cursor: 'pointer' }}>
+            <div className="eyebrow">{_t("Salud financiera")}</div>
+            <div className="big" style={{ fontSize: 30, marginTop: 4, color: view.health.score >= 60 ? 'var(--good)' : view.health.score >= 40 ? 'var(--warn)' : 'var(--bad)' }}>
+              {view.health.score}<span className="small muted"> /100</span>
+            </div>
+            <div className="small secondary">{view.health.grade}</div>
+          </div>
+          <div className="card glass" onClick={() => go('subs')} style={{ cursor: 'pointer' }}>
+            <div className="eyebrow">{_t("Suscripciones")}</div>
+            <div className="big" style={{ fontSize: 30, marginTop: 4 }}>{view.subs.length}</div>
+            <div className="small secondary"><span className="neg">{formatMoney(view.subs.reduce((s, x) => s + x.yearlyBase, 0))}</span> {_t("al año")}</div>
           </div>
         </div>
-      )}
 
-      {view.ants.byMerchant.length > 0 && (
-        <div className="card glass">
-          <h2>{_t("Gastos hormiga · 30 días")}</h2>
-          <p className="small secondary" style={{ marginTop: 0 }}>
-            {view.ants.count} {_t("compras pequeñas suman")} <b className="neg">{formatMoney(view.ants.total)}</b>{_t(": unos")} <b className="neg">{formatMoney(view.ants.yearly)}</b> {_t("al año.")}
-          </p>
-          <ul className="list plain small">
-            {view.ants.byMerchant.slice(0, 3).map((m) => (
-              <li key={m.key} style={{ minHeight: 44 }}>
-                <span className="grow ellipsis">{m.name}</span>
-                <span className="muted">{m.count} {_t("veces")}</span>
-                <Money cents={-m.total} sign />
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      <div className="grid2">
-        <div className="card glass" onClick={() => go('health')} style={{ cursor: 'pointer' }}>
-          <div className="eyebrow">{_t("Salud financiera")}</div>
-          <div className="big" style={{ fontSize: 30, marginTop: 4, color: view.health.score >= 60 ? 'var(--good)' : view.health.score >= 40 ? 'var(--warn)' : 'var(--bad)' }}>
-            {view.health.score}<span className="small muted"> /100</span>
-          </div>
-          <div className="small secondary">{view.health.grade}</div>
-        </div>
-        <div className="card glass" onClick={() => go('subs')} style={{ cursor: 'pointer' }}>
-          <div className="eyebrow">{_t("Suscripciones")}</div>
-          <div className="big" style={{ fontSize: 30, marginTop: 4 }}>{view.subs.length}</div>
-          <div className="small secondary"><span className="neg">{formatMoney(view.subs.reduce((s, x) => s + x.yearlyBase, 0))}</span> {_t("al año")}</div>
-        </div>
-      </div>
+        {!needsSetup && !guideActive(data) && <LearnCard go={go} />}
+        {!needsSetup && !guideActive(data) && !data.settings.profile && <ProfileCard onSave={(profile) => update((d) => ({ ...d, settings: { ...d.settings, profile } }))} />}
+      </details>
     </>
   );
 }

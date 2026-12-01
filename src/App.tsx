@@ -82,6 +82,12 @@ export function App() {
   // «+» abre siempre la pantalla de anotar a mano (con Apunta / Dicta / Escanear). Dictar usa el asesor si hay IA.
   const openCapture = () => setSheet('add');
   const [dictate, setDictate] = useState(false);
+  const [updateReady, setUpdateReady] = useState(false);
+  useEffect(() => {
+    const on = () => setUpdateReady(true);
+    window.addEventListener('finanzas:update', on);
+    return () => window.removeEventListener('finanzas:update', on);
+  }, []);
   const openDictate = () => {
     if (store.data && aiAvailability(store.data).ok) { setDictate(true); setSheet('advisor'); }
     else setSheet('voice');
@@ -311,6 +317,12 @@ export function App() {
       )}
       {tour && <Tour onClose={closeTour} />}
       <Toaster />
+      {updateReady && (
+        <div className="update-bar" role="status">
+          <span>{_t("Hay una versión nueva")}</span>
+          <button className="btn sm primary" onClick={() => location.reload()}>{_t("Actualizar")}</button>
+        </div>
+      )}
     </>
   );
 }

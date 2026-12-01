@@ -62,9 +62,9 @@ export function AccountForm({ value, onSave, onDelete, onRegisterMovement }: { v
       <div className="grid2">
         {existing && !unlocked ? (
           <Field label={debt ? _t('Deuda pendiente') : _t('Saldo actual')}>
-            <div className="row" style={{ gap: 8 }}>
-              <b className="num" style={{ fontSize: 18 }}>{formatMoney(value.balance ?? 0, currency)}</b>
-              <button type="button" className="btn ghost sm" onClick={() => setWarn(true)}>{_t('Corregir saldo')}</button>
+            <div style={{ display: 'grid', gap: 4, justifyItems: 'start' }}>
+              <b className="num" style={{ fontSize: 20 }}>{formatMoney(value.balance ?? 0, currency)}</b>
+              <button type="button" className="link" onClick={(e) => { e.preventDefault(); setWarn(true); }}>{_t('Corregir saldo')}</button>
             </div>
           </Field>
         ) : (

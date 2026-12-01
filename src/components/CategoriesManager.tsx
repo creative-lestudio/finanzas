@@ -20,7 +20,7 @@ export function CategoriesManager() {
   const remove = (c: Category) => {
     const kids = childrenOf(data.categories, c.id);
     const n = used(c.id);
-    const msg = [`¿Eliminar «${c.name}»?`, n ? `Sus ${n} movimientos pasarán a «Otros».` : '', kids.length ? `Sus ${kids.length} subcategorías pasarán a ser categorías madre.` : ''].filter(Boolean).join(' ');
+    const msg = [_t('¿Eliminar «{name}»?', { name: _t(c.name) }), n ? _t('Sus {n} movimientos pasarán a «Otros».', { n }) : '', kids.length ? _t('Sus {n} subcategorías pasarán a ser categorías madre.', { n: kids.length }) : ''].filter(Boolean).join(' ');
     if (!confirm(msg)) return;
     update((d) => ({
       ...d,
@@ -54,7 +54,7 @@ export function CategoriesManager() {
     const roots = rootsOf(data.categories, kind);
     return (
       <>
-        <div className="section-title" style={{ marginTop: 18 }}>{title}</div>
+        <div className="section-title" style={{ marginTop: 18 }}>{_t(title)}</div>
         <ul className="cat-tree">
           {roots.map((c) => {
             const kids = childrenOf(data.categories, c.id);

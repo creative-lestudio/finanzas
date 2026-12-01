@@ -15,5 +15,10 @@ void initNativeShell();
 void listenWidgetLinks();
 
 if (!isNative() && 'serviceWorker' in navigator && import.meta.env.PROD && window.self === window.top && location.protocol === 'https:') {
+  const hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('./sw.js').catch(() => {});
+  // Si se instala una versión nueva mientras la app está abierta, se avisa (sin recargar a la fuerza).
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadController) window.dispatchEvent(new Event('finanzas:update'));
+  });
 }

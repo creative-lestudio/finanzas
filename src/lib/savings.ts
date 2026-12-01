@@ -65,7 +65,7 @@ export function savingProposals(data: AppData, month: string): SavingProposal[] 
   if (r.percentOfIncome > 0 && !already.has('percent_income')) {
     const income = monthSummary(data, month).income;
     const amount = Math.round((income * r.percentOfIncome) / 100);
-    if (amount > 0) pending.push({ amount, reason: 'percent_income', detail: `${r.percentOfIncome} % de los ingresos` });
+    if (amount > 0) pending.push({ amount, reason: 'percent_income', detail: t('{pct} % de los ingresos', { pct: r.percentOfIncome }) });
   }
   if (r.smartSave && !already.has('smart')) {
     const amount = safeToSave(data, month);

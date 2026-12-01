@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { accountCurrency, addRate, analyzeExchange, deleteExchange, displayPair, PLATFORMS, rateFor, recordExchange, referenceTypesFor, RATE_TYPES, updateExchange } from '../lib/fx';
 import { parseNumber, solveExchange, toInternalRate, toShownRate, type CalcField } from '../lib/exchangecalc';
 import { t as _t } from '../lib/i18n';
@@ -26,7 +26,13 @@ export function ExchangeEditor({ existing, onDone }: { existing?: Exchange; onDo
   const from = accountCurrency(data, fromId);
   const to = accountCurrency(data, toId);
   const [strong, weak] = displayPair(from, to);
-  const [platform, setPlatform] = useState(existing?.platform ?? (from === 'VES' || to === 'VES' ? 'Binance P2P' : 'Wise'));
+  const [platform, setPlatformRaw] = useState(existing?.platform ?? (from === 'VES' || to === 'VES' ? 'Binance P2P' : 'Wise'));
+  // La plataforma sugerida sigue a las monedas hasta que la eliges tú.
+  const platformTouched = useRef(!!existing);
+  const setPlatform = (p: string) => { platformTouched.current = true; setPlatformRaw(p); };
+  useEffect(() => {
+    if (!platformTouched.current) setPlatformRaw(from === 'VES' || to === 'VES' ? 'Binance P2P' : 'Wise');
+  }, [from, to]);
   const [date, setDate] = useState(existing?.date ?? today());
   const [note, setNote] = useState(existing?.note ?? '');
 
@@ -82,8 +88,10 @@ export function ExchangeEditor({ existing, onDone }: { existing?: Exchange; onDo
     .map((t) => ({ t, v: rateFor(data, strong, weak, date, t === 'Personalizada' ? undefined : t) }))
     .filter((q): q is { t: typeof q.t; v: number } => q.v !== null && q.v > 0);
 
+  const saving = useRef(false);
   const save = () => {
-    if (!calc.ok || fromId === toId) return;
+    if (saving.current || !calc.ok || fromId === toId) return;
+    saving.current = true;
     const ex: Omit<Exchange, 'id'> = { date, fromAccountId: fromId, toAccountId: toId, fromAmount: calc.send!, toAmount: calc.receive!, fee: calc.fee, platform, note: note.trim() || undefined, referenceRate: refInternal, referenceSource: refInternal ? activeRef : undefined };
     update((d) => {
       let next = existing ? updateExchange(d, existing.id, ex) : recordExchange(d, ex);

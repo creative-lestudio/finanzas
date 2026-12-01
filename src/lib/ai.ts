@@ -39,7 +39,18 @@ export function aiAvailability(data: AppData): { ok: boolean; reason?: string } 
   return getSupabaseConfig() ? { ok: true } : { ok: false, reason: tr('El servicio de IA no está configurado.') };
 }
 
-export async function callClaude(data: AppData, req: ClaudeRequest): Promise<Anthropic.Beta.BetaMessage> {
+/** La IA nunca debe dejar la pantalla «pensando» para siempre. */
+export function callClaude(data: AppData, req: ClaudeRequest): Promise<Anthropic.Beta.BetaMessage> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(tr('La IA tarda demasiado. Inténtalo de nuevo en un momento.'))), 75_000);
+    callClaudeRaw(data, req).then(
+      (m) => { clearTimeout(timer); resolve(m); },
+      (e) => { clearTimeout(timer); reject(e); },
+    );
+  });
+}
+
+async function callClaudeRaw(data: AppData, req: ClaudeRequest): Promise<Anthropic.Beta.BetaMessage> {
   const avail = aiAvailability(data);
   if (!avail.ok) throw new AIUnavailable(avail.reason);
   const mode = data.settings.aiMode ?? 'server';

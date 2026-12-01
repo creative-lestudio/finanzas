@@ -107,8 +107,10 @@ export function QuickAdd({ onClose, onVoice, prefill }: { onClose: () => void; o
   // Mientras escribes: avisos (duplicado, importe raro, cuenta en negativo) y consejos (gasto grande).
   const tips = useMemo(() => (cents ? decisionTips(data, { amount: Math.abs(cents), kind, accountId, categoryId: chosen ?? undefined, description, date }) : []), [data, cents, kind, accountId, chosen, description, date]);
 
+  const saving = useRef(false);
   const save = () => {
-    if (!signed || !chosen || !accountId) return;
+    if (saving.current || !signed || !chosen || !accountId) return;
+    saving.current = true;
     const base = description.trim() || data.categories.find((c) => c.id === chosen)!.name;
     const test = asking && asTest;
     const desc = test ? `Prueba · ${base}` : base;

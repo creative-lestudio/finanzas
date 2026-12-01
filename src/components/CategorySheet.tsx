@@ -99,7 +99,7 @@ export function CategorySheet({ initial, defaultKind = 'expense', parentId, onCl
         <Field label={_t("Pertenece a")}>
           <select value={parent} onChange={(e) => { setParent(e.target.value); if (e.target.value && !initial) setIcon(''); }} aria-label={_t("Categoría madre")}>
             <option value="">{_t("— Ninguna: es una categoría madre —")}</option>
-            {options.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            {options.map((c) => <option key={c.id} value={c.id}>{_t(c.name)}</option>)}
           </select>
         </Field>
       )}

@@ -1,6 +1,7 @@
 import { accountBase, toBase } from './fx';
 import { addMonths, today } from './money';
 import { budgetStatus } from './budgets';
+import { debtTotals } from './debts';
 import { detectAntExpenses, detectFees, detectSubscriptions, isActive, monthSummary } from './insights';
 import type { Account, AppData } from './types';
 import { t as tr } from './i18n';
@@ -26,6 +27,10 @@ export function netWorth(data: AppData): NetWorth {
     if (v >= 0) assets += v;
     else liabilities -= v;
   }
+  // Lo que te deben y lo que debes a personas (sección Deudas) también cuenta en tu patrimonio.
+  const dt = debtTotals(data, date);
+  assets += dt.owed;
+  liabilities += dt.owe;
   const liquid = byKind.checking + byKind.savings + byKind.cash;
   const goals = data.goals.filter((g) => !g.accountIds?.length).reduce((s, g) => s + toBase(data, g.saved, g.currency ?? data.settings.currency, date), 0);
   return { assets, liabilities, net: assets - liabilities, byKind, liquid, goals };

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { actionIssues, amountFrom, amountText, applyAction, type Action } from '../lib/actions';
 import { formatMoney } from '../lib/money';
 import { useStore } from '../store';
@@ -18,8 +18,11 @@ export function ActionCard({ action, done, onDone }: { action: Action; done: boo
   const accCur = (id: string, n?: { currency: string }) => (id ? data.accounts.find((x) => x.id === id)?.currency : n?.currency) ?? data.settings.currency;
   const patch = (p: Partial<Action>) => setA((x) => ({ ...x, ...p }) as Action);
 
+  const once = useRef(false);
   const confirm = () => {
+    if (once.current) return;
     if (issues.length) return toast(_t(issues[0]));
+    once.current = true;
     let message = '';
     update((d) => {
       const r = applyAction(d, a);

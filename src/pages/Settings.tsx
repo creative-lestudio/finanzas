@@ -52,7 +52,7 @@ export function Settings({ go }: { go?: (p: 'more') => void } = {}) {
           <ul className="list">
             <li className="tap" onClick={() => go('more')}>
               <span className="icon"><Icon name="grid" size={19} /></span>
-              <div className="grow"><div>{_t("Más herramientas")}</div><div className="small muted ellipsis">{_t("Divisas, compartir, patrimonio, salud y suscripciones")}</div></div>
+              <div className="grow"><div>{_t("Más herramientas")}</div><div className="small muted ellipsis">{_t("Divisas, aprende, compartir, salud y suscripciones")}</div></div>
               <Icon name="chevron" size={18} className="chev" />
             </li>
           </ul>
@@ -85,7 +85,7 @@ export function Settings({ go }: { go?: (p: 'more') => void } = {}) {
         </Field>
         <Field label={_t("Moneda principal (informes y patrimonio)")}>
           <select value={s.currency} onChange={(e) => setSettings({ currency: e.target.value })}>
-            {CURRENCIES.filter((c) => !c.custom).map((c) => <option key={c.code} value={c.code}>{c.flag} {c.code} · {c.name}</option>)}
+            {CURRENCIES.filter((c) => !c.custom).map((c) => <option key={c.code} value={c.code}>{c.flag} {c.code} · {_t(c.name)}</option>)}
           </select>
         </Field>
       </div>
@@ -429,7 +429,7 @@ function RulesSection() {
       <div className="row">
         <input placeholder={_t("Texto, p. ej. 'frutería paco'")} value={rulePattern} onChange={(e) => setRulePattern(e.target.value)} />
         <select value={ruleCat} onChange={(e) => setRuleCat(e.target.value)} style={{ maxWidth: 140 }}>
-          {data.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          {data.categories.map((c) => <option key={c.id} value={c.id}>{_t(c.name)}</option>)}
         </select>
         <button className="icon-btn" style={{ background: 'var(--accent)', color: 'var(--on-accent)', flex: 'none' }} disabled={!rulePattern.trim()} aria-label={_t("Añadir regla")} onClick={() => { update((d) => ({ ...d, rules: [...d.rules, { id: uid(), pattern: normalize(rulePattern), categoryId: ruleCat }] })); setRulePattern(''); }}>
           <Icon name="plus" size={20} stroke={2.4} />
