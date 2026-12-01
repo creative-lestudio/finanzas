@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
-import { CURRENCIES } from '../lib/fx';
-import { parseAmount, today, uid } from '../lib/money';
+import { ALL_CURRENCIES } from '../lib/fx';
+import { formatMoney, parseAmount, today, uid } from '../lib/money';
 import type { Account, AccountKind } from '../lib/types';
 import { AccountLogo, fileToLogo, KIND_LABEL } from './AccountLogo';
 import { IconPicker } from './CategorySheet';
@@ -8,7 +8,11 @@ import { Field, toast } from './ui';
 import { t as _t } from '../lib/i18n';
 
 /** Crear o editar una cuenta: tipo, nombre, saldo, moneda y logo (imagen del banco o un icono). */
-export function AccountForm({ value, onSave, onDelete }: { value: Partial<Account>; onSave: (a: Account) => void; onDelete?: () => void }) {
+export function AccountForm({ value, onSave, onDelete, onRegisterMovement }: { value: Partial<Account>; onSave: (a: Account) => void; onDelete?: () => void; onRegisterMovement?: () => void }) {
+  // En una cuenta que ya existe el saldo está protegido: hay que pasar por un aviso antes de poder tocarlo.
+  const existing = Boolean(value.id);
+  const [warn, setWarn] = useState(false);
+  const [unlocked, setUnlocked] = useState(false);
   const [name, setName] = useState(value.name ?? '');
   const [kind, setKind] = useState<AccountKind>(value.kind ?? 'checking');
   const [currency, setCurrency] = useState(value.currency ?? 'EUR');
@@ -56,13 +60,33 @@ export function AccountForm({ value, onSave, onDelete }: { value: Partial<Accoun
       </Field>
       <Field label={_t("Nombre")}><input value={name} placeholder={_t("BBVA, Banesco, Wise USD, Binance, Hipoteca…")} onChange={(e) => setName(e.target.value)} aria-label={_t("Nombre de la cuenta")} /></Field>
       <div className="grid2">
-        <Field label={debt ? _t("Deuda pendiente") : _t("Saldo / valor actual")}><input inputMode="decimal" value={balance} placeholder={debt ? '0' : _t("0 (admite negativo: -150)")} onChange={(e) => setBalance(e.target.value)} aria-label={_t("Saldo")} /></Field>
+        {existing && !unlocked ? (
+          <Field label={debt ? _t('Deuda pendiente') : _t('Saldo actual')}>
+            <div className="row" style={{ gap: 8 }}>
+              <b className="num" style={{ fontSize: 18 }}>{formatMoney(value.balance ?? 0, currency)}</b>
+              <button type="button" className="btn ghost sm" onClick={() => setWarn(true)}>{_t('Corregir saldo')}</button>
+            </div>
+          </Field>
+        ) : (
+          <Field label={debt ? _t('Deuda pendiente') : _t('Saldo / valor actual')}><input inputMode="decimal" value={balance} placeholder={debt ? '0' : _t('0 (admite negativo: -150)')} onChange={(e) => setBalance(e.target.value)} aria-label={_t('Saldo')} /></Field>
+        )}
         <Field label={_t("Moneda")}>
           <select value={currency} onChange={(e) => setCurrency(e.target.value)} disabled={Boolean(value.id && value.source !== 'manual')}>
-            {CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.flag} {c.code}</option>)}
+            {ALL_CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.flag} {c.code}{c.flag === '💱' ? ` · ${c.name}` : ''}</option>)}
           </select>
         </Field>
       </div>
+      {warn && !unlocked && (
+        <div className="callout" role="alertdialog" style={{ borderColor: 'var(--bad)' }}>
+          <b style={{ color: 'var(--bad)' }}>{_t('¡Cuidado! Esto puede descontrolar tu posición')}</b>
+          <p className="small" style={{ margin: '6px 0' }}>{_t('Cambiar el saldo a mano puede descuadrar tu posición global y hacerte perder la ruta de tus gastos, ingresos y cambios. Si cobraste, pagaste o cambiaste dinero, regístralo como movimiento: la cuenta se actualiza sola. Corrige el saldo solo si hay un error.')}</p>
+          <div className="grid2">
+            {onRegisterMovement && <button type="button" className="btn primary" onClick={onRegisterMovement}>{_t('Registrar un movimiento')}</button>}
+            <button type="button" className="btn danger" onClick={() => { setUnlocked(true); setWarn(false); }}>{_t('Corregir de todos modos')}</button>
+          </div>
+        </div>
+      )}
+      {existing && unlocked && <p className="small muted" style={{ marginTop: 0 }}>{_t('Se anotará un «Ajuste de saldo» por la diferencia para que el historial siga cuadrando.')}</p>}
       {overdrawn && <p className="small muted" style={{ marginTop: 0 }}>{_t("Saldo negativo: la cuenta está en descubierto. Cuenta como deuda en tu patrimonio.")}</p>}
       {value.source && value.source !== 'manual' && value.source !== 'import' && <p className="small muted">{_t("El saldo de esta cuenta lo actualiza el banco al sincronizar.")}</p>}
       <button

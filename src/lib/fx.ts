@@ -33,6 +33,19 @@ export const CURRENCIES: CurrencyInfo[] = [
   { code: 'PAB', name: 'Balboa panameño', flag: '🇵🇦' },
 ];
 
+/** Toda moneda ISO del mundo: las habituales primero y el resto por orden alfabético. */
+export const ALL_CURRENCIES: CurrencyInfo[] = (() => {
+  let codes: string[] = [];
+  try {
+    codes = (Intl as unknown as { supportedValuesOf: (k: string) => string[] }).supportedValuesOf('currency');
+  } catch { /* navegador antiguo: solo la lista curada */ }
+  let names: Intl.DisplayNames | null = null;
+  try { names = new Intl.DisplayNames(['es'], { type: 'currency' }); } catch { /* sin nombres */ }
+  const known = new Set(CURRENCIES.map((c) => c.code));
+  const rest = codes.filter((c) => !known.has(c)).map((code) => ({ code, name: names?.of(code) ?? code, flag: '💱' }));
+  return [...CURRENCIES, ...rest];
+})();
+
 /**
  * Las tasas las introduce el usuario cada día. Cuatro tipos:
  *  - BCV: bolívares por dólar, tasa oficial.
@@ -78,7 +91,7 @@ export const PLATFORMS = ['Wise', 'Binance P2P', 'Mercado paralelo', 'Zinli', 'Z
 const PEGGED: Record<string, string> = { USDT: 'USD', USDC: 'USD', PAB: 'USD' };
 
 export const currencyInfo = (code: string): CurrencyInfo =>
-  CURRENCIES.find((c) => c.code === code) ?? { code, name: code, flag: '💱', custom: true };
+  ALL_CURRENCIES.find((c) => c.code === code) ?? { code, name: code, flag: '💱', custom: true };
 
 const sameDayOrBefore = (q: RateQuote, date: string) => q.date <= date;
 
@@ -245,8 +258,8 @@ export function analyzeExchange(data: AppData, ex: Exchange): ExchangeAnalysis {
 }
 
 /** Registra un cambio: crea la salida y la entrada en cada cuenta y ajusta saldos. */
-export function recordExchange(data: AppData, ex: Omit<Exchange, 'id'>): AppData {
-  const id = uid();
+export function recordExchange(data: AppData, ex: Omit<Exchange, 'id'>, keepId?: string): AppData {
+  const id = keepId ?? uid();
   const full: Exchange = { ...ex, id };
   const desc = `Cambio ${ex.platform}`;
   const txs: Transaction[] = [
@@ -261,6 +274,12 @@ export function recordExchange(data: AppData, ex: Omit<Exchange, 'id'>): AppData
       a.id === ex.fromAccountId ? { ...a, balance: a.balance - ex.fromAmount } : a.id === ex.toAccountId ? { ...a, balance: a.balance + ex.toAmount } : a,
     ),
   };
+}
+
+/** Edita un cambio: deshace el anterior y registra el nuevo con el mismo id (los saldos quedan exactos). */
+export function updateExchange(data: AppData, id: string, ex: Omit<Exchange, 'id'>): AppData {
+  if (!data.exchanges.some((e) => e.id === id)) return data;
+  return recordExchange(deleteExchange(data, id), ex, id);
 }
 
 export function deleteExchange(data: AppData, id: string): AppData {

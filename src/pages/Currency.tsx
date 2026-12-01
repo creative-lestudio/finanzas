@@ -1,30 +1,26 @@
 import { useMemo, useState } from 'react';
 import { Icon } from '../components/icons';
-import { Empty, Field, Money, Segmented, Sheet, toast } from '../components/ui';
+import { Empty, Money, Segmented, Sheet, toast } from '../components/ui';
 import {
-  accountCurrency,
   addRate,
-  analyzeExchange,
   CURRENCIES,
   deleteExchange,
   displayPair,
   fxSummary,
-  PLATFORMS,
   rateFor,
   RATE_SOURCES,
   RATE_TYPES,
-  recordExchange,
-  referenceTypesFor,
   simulateChain,
   type ChainStep,
   type RateType,
 } from '../lib/fx';
-import { addMonths, formatMoney, formatRate, parseAmount, today } from '../lib/money';
+import { addMonths, formatMoney, formatRate, today } from '../lib/money';
 import { applyLiveRates, fetchLiveRates } from '../lib/liverates';
 import type { AppData } from '../lib/types';
 import { useStore } from '../store';
 import { t as _t } from '../lib/i18n';
 import { isVenezuelan } from '../lib/region';
+import { ExchangeEditor } from '../components/ExchangeEditor';
 import { applyMarketRates, fetchMarketRates } from '../lib/liverates';
 
 type Tab = 'summary' | 'rates' | 'calc';
@@ -62,7 +58,7 @@ export function Currency() {
       {tab === 'summary' && <Summary onAdd={() => setAdding(true)} />}
       {tab === 'rates' && <Rates />}
       {tab === 'calc' && <Calculator />}
-      {adding && <ExchangeForm onClose={() => setAdding(false)} />}
+      {adding && <Sheet title={_t('Registrar cambio')} onClose={() => setAdding(false)}><ExchangeEditor onDone={() => setAdding(false)} /></Sheet>}
     </>
   );
 }
@@ -197,120 +193,6 @@ function Summary({ onAdd }: { onAdd: () => void }) {
  * Registrar un cambio: tú escribes la tasa a la que cambiaste y la tasa con
  * la que quieres compararla (BCV, Euro, Paralelo o una personalizada).
  */
-function ExchangeForm({ onClose }: { onClose: () => void }) {
-  const { data, update } = useStore();
-  const accounts = data.accounts.filter((a) => a.kind !== 'loan');
-  const [fromId, setFromId] = useState(accounts.find((a) => a.currency === 'VES')?.id ?? accounts[0]?.id);
-  const [toId, setToId] = useState(accounts.find((a) => a.id !== fromId && a.currency !== accountCurrency(data, fromId!))?.id ?? accounts[1]?.id);
-  const from = accountCurrency(data, fromId!);
-  const to = accountCurrency(data, toId!);
-  const [strong, weak] = displayPair(from, to);
-  const refTypes = referenceTypesFor(from, to);
-
-  const [sent, setSent] = useState('');
-  const [rate, setRate] = useState('');
-  const [fee, setFee] = useState('');
-  const [received, setReceived] = useState('');
-  const [receivedTouched, setReceivedTouched] = useState(false);
-  const [platform, setPlatform] = useState(from === 'VES' || to === 'VES' ? 'Binance P2P' : 'Wise');
-  const [date, setDate] = useState(today());
-  const [refType, setRefType] = useState<RateType>(refTypes[0]);
-  const activeRef = refTypes.includes(refType) ? refType : refTypes[0];
-  const stored = activeRef === 'Personalizada' ? rateFor(data, strong, weak, date, 'Personalizada') : lastRate(data, activeRef);
-  const [refValue, setRefValue] = useState('');
-  const refShown = refValue ? num(refValue, weak === 'VES') : stored;
-
-  // Tasa escrita como "1 fuerte = r débil" → tasa interna origen→destino.
-  const toInternal = (r: number) => (from === strong ? r : 1 / r);
-  const sentC = parseAmount(sent) ?? 0;
-  const feeC = Math.abs(parseAmount(fee) ?? 0);
-  const r = num(rate, weak === 'VES');
-  const autoReceived = sentC && r > 0 ? Math.round((Math.abs(sentC) - feeC) * toInternal(r)) : 0;
-  const gotC = receivedTouched ? Math.abs(parseAmount(received) ?? 0) : autoReceived;
-  const refInternal = refShown && refShown > 0 ? toInternal(refShown) : undefined;
-
-  const preview =
-    sentC && gotC
-      ? analyzeExchange({ ...data, exchanges: [] } as AppData, { id: 'x', date, fromAccountId: fromId!, toAccountId: toId!, fromAmount: Math.abs(sentC), toAmount: gotC, fee: feeC, platform, referenceRate: refInternal, referenceSource: activeRef })
-      : null;
-
-  const save = () => {
-    if (!preview || fromId === toId) return;
-    update((d) => {
-      let next = recordExchange(d, { date, fromAccountId: fromId!, toAccountId: toId!, fromAmount: Math.abs(sentC), toAmount: gotC, fee: feeC, platform, referenceRate: refInternal, referenceSource: refInternal ? activeRef : undefined });
-      // La tasa de referencia que escribiste queda guardada como la del día.
-      if (refValue && refShown) {
-        const t = RATE_TYPES[activeRef];
-        next = addRate(next, { date, base: t.base ?? strong, quote: t.quote ?? weak, rate: refShown, source: activeRef });
-      }
-      return next;
-    });
-    toast(preview.diff !== null && preview.diff < 0 ? `Cambio guardado. Pierdes ${formatMoney(-preview.diff, to)} frente a ${activeRef}.` : 'Cambio guardado');
-    onClose();
-  };
-
-  return (
-    <Sheet title={_t("Registrar cambio")} onClose={onClose}>
-      <Field label={_t("Plataforma")}>
-        <div className="chips">{PLATFORMS.map((p) => <button type="button" key={p} className={`chip ${platform === p ? 'on' : ''}`} onClick={() => setPlatform(p)}>{p}</button>)}</div>
-      </Field>
-      <div className="grid2">
-        <Field label={_t("Desde")}><select value={fromId} onChange={(e) => setFromId(e.target.value)}>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name} · {a.currency}</option>)}</select></Field>
-        <Field label={_t("Hacia")}><select value={toId} onChange={(e) => setToId(e.target.value)}>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name} · {a.currency}</option>)}</select></Field>
-      </div>
-      <div className="grid2">
-        <Field label={`Envías (${from})`}><input inputMode="decimal" value={sent} onChange={(e) => setSent(e.target.value)} placeholder="0,00" /></Field>
-        <Field label={`Comisión (${from})`}><input inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} placeholder="0,00" /></Field>
-      </div>
-      <div className="card glass" style={{ padding: '6px 16px', marginBottom: 0 }}>
-        <div className="rate-input">
-          <span className="small">{_t("Tasa del cambio")}</span>
-          <input inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} placeholder="0,00" aria-label={_t("Tasa del cambio")} />
-          <span className="unit">{weak} {_t("por")} {strong}</span>
-        </div>
-        <div className="rate-input">
-          <span className="small">{_t("Recibes")}</span>
-          <input
-            inputMode="decimal"
-            value={receivedTouched ? received : autoReceived ? (autoReceived / 100).toFixed(2).replace('.', ',') : ''}
-            onChange={(e) => { setReceivedTouched(true); setReceived(e.target.value); }}
-            placeholder="0,00"
-            aria-label={_t("Importe recibido")}
-          />
-          <span className="unit">{to}</span>
-        </div>
-      </div>
-      <p className="tiny muted" style={{ margin: '8px 4px 16px' }}>{_t("Escribe la tasa y calculamos lo que recibes, o escribe lo que te llegó si no sabes la tasa.")}</p>
-
-      <Field label={_t("Comparar con")}>
-        <div className="chips">{refTypes.map((t) => <button type="button" key={t} className={`chip ${activeRef === t ? 'on' : ''}`} onClick={() => { setRefType(t); setRefValue(''); }}>{t}</button>)}</div>
-      </Field>
-      <div className="card glass" style={{ padding: '6px 16px', marginBottom: 0 }}>
-        <div className="rate-input">
-          <span className="small">{activeRef}</span>
-          <input inputMode="decimal" value={refValue} onChange={(e) => setRefValue(e.target.value)} placeholder={stored ? formatRate(stored) : '0,00'} aria-label={`Tasa ${activeRef}`} />
-          <span className="unit">{weak} {_t("por")} {strong}</span>
-        </div>
-      </div>
-      <p className="tiny muted" style={{ margin: '8px 4px 16px' }}>{stored ? `Última guardada: ${formatRate(stored)}. Escribe la de hoy si cambió.` : _t("Escribe la tasa de hoy: se guardará para los próximos cálculos.")}</p>
-      <Field label={_t("Fecha")}><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
-
-      {preview && (
-        <div className={`alert ${preview.diff !== null && preview.diff < 0 ? 'warning' : 'good'}`}>
-          <Icon name={preview.diff !== null && preview.diff < 0 ? 'alert' : 'check'} size={18} />
-          <div className="small">
-            {preview.expected !== null ? (
-              <>{_t("A tasa")} {activeRef} {_t("habrías recibido")} <b>{formatMoney(preview.expected, to)}</b>. {preview.diff! < 0 ? _t("Pierdes") : _t("Ganas")} <b>{formatMoney(Math.abs(preview.diff!), to)}</b> ({((preview.diffPct ?? 0) * 100).toFixed(2)} %).</>
-            ) : (
-              <>{_t("Añade la tasa")} {activeRef} {_t("para saber cuánto pierdes.")}</>
-            )}
-          </div>
-        </div>
-      )}
-      <button className="btn primary block mt" disabled={!preview || fromId === toId} onClick={save}>{_t("Guardar cambio")}</button>
-    </Sheet>
-  );
-}
 
 /** Tasas del día: las escribes tú. BCV, Euro, Paralelo y una personalizada. */
 function Rates() {

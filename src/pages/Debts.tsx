@@ -3,7 +3,7 @@ import { saveTransaction } from '../components/QuickAdd';
 import { Icon } from '../components/icons';
 import { Empty, Field, Meter, Segmented, Sheet, toast } from '../components/ui';
 import { DEBT_CATEGORIES, debtTotals, FREQ_DEBT_LABEL, installmentFor, isSettled, newPayment, PRIORITY_LABEL, scheduleOf, sortDebts, statusOf } from '../lib/debts';
-import { CURRENCIES } from '../lib/fx';
+import { ALL_CURRENCIES } from '../lib/fx';
 import { formatMoney, parseAmount, today, uid } from '../lib/money';
 import type { AppData, Debt, DebtPlan } from '../lib/types';
 import { decisionAdvice } from '../lib/mentor';
@@ -150,7 +150,7 @@ function DebtForm({ value, onSave }: { value: Partial<Debt>; onSave: (d: Debt, a
       <Field label={_t("Concepto")}><input value={title} placeholder={_t("Préstamo, alquiler atrasado, trabajo…")} onChange={(e) => setTitle(e.target.value)} aria-label={_t("Concepto")} /></Field>
       <div className="grid2">
         <Field label={_t("Importe total")}><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} aria-label={_t("Importe")} /></Field>
-        <Field label={_t("Moneda")}><select value={currency} onChange={(e) => { setCurrency(e.target.value); setAccountId(''); }}>{CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.flag} {c.code}</option>)}</select></Field>
+        <Field label={_t("Moneda")}><select value={currency} onChange={(e) => { setCurrency(e.target.value); setAccountId(''); }}>{ALL_CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.flag} {c.code}</option>)}</select></Field>
       </div>
       <Field label={_t("Categoría")}>
         <select value={category} onChange={(e) => setCategory(e.target.value as Debt['category'])} aria-label={_t("Categoría")}>

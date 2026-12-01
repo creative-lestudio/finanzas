@@ -4,6 +4,7 @@ import { Empty, Money, Segmented, Sheet, toast } from '../components/ui';
 import { categoryLabel, childrenOf, idsUnder, rootOf } from '../lib/categories';
 import { aiAvailability } from '../lib/ai';
 import { categorizeWithAI } from '../lib/categorize';
+import { ExchangeEditor } from '../components/ExchangeEditor';
 import { TransactionEditor } from '../components/TransactionEditor';
 import { ByCategory, Reports } from '../components/Reports';
 import { convert, deleteExchange, txCurrency } from '../lib/fx';
@@ -156,9 +157,15 @@ export function Transactions({ account }: { account?: string }) {
       </>}
 
       {editing && (
-        <Sheet title={_t("Editar movimiento")} onClose={() => setEditing(null)}>
-          <TransactionEditor key={editing.id} tx={editing} onDone={() => setEditing(null)} onRemove={() => remove(editing)} />
-        </Sheet>
+        editing.exchangeId && data.exchanges.some((x) => x.id === editing.exchangeId) ? (
+          <Sheet title={_t("Editar cambio")} onClose={() => setEditing(null)}>
+            <ExchangeEditor existing={data.exchanges.find((x) => x.id === editing.exchangeId)} onDone={() => setEditing(null)} />
+          </Sheet>
+        ) : (
+          <Sheet title={_t("Editar movimiento")} onClose={() => setEditing(null)}>
+            <TransactionEditor key={editing.id} tx={editing} onDone={() => setEditing(null)} onRemove={() => remove(editing)} />
+          </Sheet>
+        )
       )}
     </>
   );

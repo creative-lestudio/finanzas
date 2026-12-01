@@ -28,12 +28,11 @@ import { Plan } from './pages/Plan';
 import { handleBankCallback, Settings } from './pages/Settings';
 import { Subscriptions } from './pages/Subscriptions';
 import { Transactions } from './pages/Transactions';
-import { Wealth } from './pages/Wealth';
 import { AuthForm, RecoveryNotice } from './components/AuthForm';
 import { useStore } from './store';
 import { t as _t, LOCALE } from './lib/i18n';
 
-export type Page = 'home' | 'transactions' | 'plan' | 'assistant' | 'more' | 'accounts' | 'debts' | 'learn' | 'fx' | 'groups' | 'wealth' | 'health' | 'subs' | 'settings';
+export type Page = 'home' | 'transactions' | 'plan' | 'assistant' | 'more' | 'accounts' | 'debts' | 'learn' | 'fx' | 'groups' | 'health' | 'subs' | 'settings';
 
 const TITLES: Record<Page, string> = {
   home: 'Posición global',
@@ -46,7 +45,6 @@ const TITLES: Record<Page, string> = {
   learn: 'Aprende',
   fx: 'Divisas',
   groups: 'Compartir',
-  wealth: 'Patrimonio',
   health: 'Salud financiera',
   subs: 'Suscripciones',
   settings: 'Ajustes',
@@ -57,21 +55,20 @@ const TABS: [Page, string, string][] = [
   ['accounts', 'bank', 'Cuentas'],
   ['transactions', 'list', 'Movimientos'],
   ['plan', 'target', 'Planea'],
-  ['assistant', 'sparkles', 'Asesoría'],
+  ['debts', 'scale', 'Deudas'],
   ['settings', 'gear', 'Ajustes'],
 ];
 
 const MORE: [Page, string, string, string][] = [
   ['learn', 'book', 'Aprende', 'Lecciones de 3 minutos con tus números'],
-  ['debts', 'scale', 'Deudas', 'Lo que debo y lo que me deben, con plan de pago'],
-  ['fx', 'swap', 'Divisas y cambios', 'Tasas BCV/paralelo, Wise, pérdidas por cambio'],
+  ['assistant', 'sparkles', 'Asesoría', 'Tu asistente financiero con IA'],
+  ['fx', 'swap', 'Divisas y tasas', 'Tasas del día y cuánto pierdes al cambiar (los cambios se registran con «+»)'],
   ['groups', 'users', 'Gastos compartidos', 'Divide cuentas con amigos y familia'],
-  ['wealth', 'chart', 'Patrimonio', 'Cuentas, inversiones, cripto y deudas'],
   ['health', 'heart', 'Salud financiera', 'Tu puntuación y consejos'],
   ['subs', 'repeat', 'Suscripciones y comisiones', 'Cobros recurrentes y fugas'],
 ];
 
-const PARENT: Partial<Record<Page, Page>> = { learn: 'more', debts: 'more', fx: 'more', groups: 'more', wealth: 'more', health: 'more', subs: 'more' };
+const PARENT: Partial<Record<Page, Page>> = { learn: 'more', assistant: 'more', fx: 'more', groups: 'more', health: 'more', subs: 'more' };
 
 applySavedTheme();
 
@@ -83,6 +80,11 @@ export function App() {
   });
   const [sheet, setSheet] = useState<'add' | 'voice' | null>(null);
   const [prefill, setPrefill] = useState<Prefill | undefined>();
+  // «Cambio» abre el mismo formulario de «+» ya en la pestaña de cambio de divisa.
+  const openExchange = () => {
+    setPrefill({ kind: 'exchange' });
+    setSheet('add');
+  };
   // Recorrido de primer uso: se muestra una vez (tras el asistente inicial) y se puede repetir desde Ajustes.
   const [tour, setTour] = useState(false);
   // Cuenta a mostrar en Movimientos cuando se llega desde la página de Cuentas.
@@ -241,16 +243,15 @@ export function App() {
         {page === 'home' && !(store.data && guideActive(store.data)) && <InstallBanner />}
 
         <main>
-          {page === 'home' && <Home go={setPage} openVoice={() => setSheet('voice')} openAdd={() => setSheet('add')} hidden={hidden} />}
+          {page === 'home' && <Home go={setPage} openVoice={() => setSheet('voice')} openAdd={() => setSheet('add')} openExchange={openExchange} hidden={hidden} />}
           {page === 'transactions' && <Transactions account={txAccount} />}
-          {page === 'accounts' && <Accounts onView={(id) => { setTxAccount(id); setPage('transactions'); }} onAdd={() => setSheet('add')} />}
+          {page === 'accounts' && <Accounts onView={(id) => { setTxAccount(id); setPage('transactions'); }} onAdd={() => setSheet('add')} onExchange={openExchange} />}
           {page === 'plan' && <Plan />}
           {page === 'assistant' && <Assistant />}
           {page === 'debts' && <Debts />}
           {page === 'learn' && <Learn go={setPage} />}
           {page === 'fx' && <Currency />}
           {page === 'groups' && <Groups go={setPage} />}
-          {page === 'wealth' && <Wealth />}
           {page === 'health' && <Health />}
           {page === 'subs' && <Subscriptions />}
           {page === 'settings' && <Settings go={setPage} />}

@@ -92,7 +92,7 @@ export async function backupIfDue(blob: EncryptedBlob | undefined, force = false
 }
 
 /** Versión del formato de datos. Si cambia, antes de abrir con el código nuevo se guarda una copia de lo que había. */
-export const DATA_SCHEMA = 4;
+export const DATA_SCHEMA = 5;
 const SCHEMA_KEY = 'finanzas.schema';
 
 /** Copia al abrir; y una copia permanente (nunca se poda) la primera vez que se abre tras una actualización del formato. */

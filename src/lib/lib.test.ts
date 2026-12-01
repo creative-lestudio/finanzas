@@ -918,3 +918,97 @@ describe('para todo el mundo: región, comercios, voz y tasas', () => {
     expect(convert(out, 10000, 'GBP', 'USD', '2026-11-03')).toBe(12500);
   });
 });
+
+describe('regla de tres del cambio', () => {
+  it('con envías y recibes saca la tasa', async () => {
+    const { solveExchange } = await import('./exchangecalc');
+    const r = solveExchange({ send: 100000, receive: 92000, rate: null, fee: 0 }, ['send', 'receive']);
+    expect(r.derived).toBe('rate');
+    expect(r.rate).toBeCloseTo(0.92, 6);
+    expect(r.ok).toBe(true);
+  });
+  it('con envías y tasa saca lo que recibes (restando la comisión)', async () => {
+    const { solveExchange } = await import('./exchangecalc');
+    const r = solveExchange({ send: 100000, receive: null, rate: 0.92, fee: 1000 }, ['send', 'rate']);
+    expect(r.derived).toBe('receive');
+    expect(r.receive).toBe(Math.round(99000 * 0.92));
+  });
+  it('con recibes y tasa saca lo que envías (sumando la comisión)', async () => {
+    const { solveExchange } = await import('./exchangecalc');
+    // Quiero comprar 1.000 $ a 970 Bs: salen 970.000 Bs.
+    const r = solveExchange({ send: null, receive: 100000, rate: 1 / 970, fee: 0 }, ['receive', 'rate']);
+    expect(r.derived).toBe('send');
+    expect(r.send).toBe(97000000);
+    const c = solveExchange({ send: null, receive: 100000, rate: 1 / 970, fee: 50000 }, ['receive', 'rate']);
+    expect(c.send).toBe(97050000);
+  });
+  it('con la comisión incluida la tasa real es menor que la nominal', async () => {
+    const { solveExchange } = await import('./exchangecalc');
+    const r = solveExchange({ send: 100000, receive: 90000, rate: null, fee: 2000 }, ['send', 'receive']);
+    expect(r.rate).toBeCloseTo(90000 / 98000, 6);
+    expect(r.effectiveRate).toBeCloseTo(0.9, 6);
+  });
+  it('sin dos datos no calcula nada y no deja guardar un cambio incompleto', async () => {
+    const { solveExchange } = await import('./exchangecalc');
+    expect(solveExchange({ send: 100000, receive: null, rate: null, fee: 0 }, ['send']).ok).toBe(false);
+    expect(solveExchange({ send: 100000, receive: 5, rate: null, fee: 100000 }, ['send', 'receive']).ok).toBe(false); // comisión ≥ lo enviado
+  });
+  it('orienta la tasa como se dice («1 € = 1,08 $») y lee números con coma o punto', async () => {
+    const { toInternalRate, toShownRate, parseNumber } = await import('./exchangecalc');
+    expect(toInternalRate(970, 'USD', 'USD')).toBe(970); // USD→VES: 970 Bs por $
+    expect(toInternalRate(970, 'VES', 'USD')).toBeCloseTo(1 / 970, 9); // VES→USD
+    expect(toShownRate(1 / 970, 'VES', 'USD')).toBeCloseTo(970, 6);
+    expect(parseNumber('1.234,56')).toBe(1234.56);
+    expect(parseNumber('1,234.56')).toBe(1234.56);
+    expect(parseNumber('970')).toBe(970);
+    expect(parseNumber('0,92')).toBe(0.92);
+    expect(parseNumber('1.500')).toBe(1500);
+  });
+  it('registrar, editar y borrar un cambio mueve los saldos exactamente', async () => {
+    const { recordExchange, deleteExchange, updateExchange } = await import('./fx');
+    let d = emptyData();
+    d.accounts = [
+      { id: 'u', name: 'Chase', kind: 'checking', balance: 100000, currency: 'USD', source: 'manual' },
+      { id: 'e', name: 'BBVA', kind: 'checking', balance: 0, currency: 'EUR', source: 'manual' },
+    ];
+    d = recordExchange(d, { date: '2026-12-01', fromAccountId: 'u', fromAmount: 50000, toAccountId: 'e', toAmount: 45000, fee: 0, platform: 'Wise' });
+    expect(d.accounts.map((a) => a.balance)).toEqual([50000, 45000]);
+    expect(d.transactions.filter((t) => t.exchangeId)).toHaveLength(2);
+    const id = d.exchanges[0].id;
+    d = updateExchange(d, id, { date: '2026-12-02', fromAccountId: 'u', fromAmount: 60000, toAccountId: 'e', toAmount: 54000, fee: 500, platform: 'Wise' });
+    expect(d.accounts.map((a) => a.balance)).toEqual([40000, 54000]);
+    expect(d.exchanges).toHaveLength(1);
+    expect(d.exchanges[0].id).toBe(id);
+    expect(d.transactions.filter((t) => t.exchangeId === id && t.date === '2026-12-02')).toHaveLength(2);
+    d = deleteExchange(d, id);
+    expect(d.accounts.map((a) => a.balance)).toEqual([100000, 0]);
+  });
+});
+
+describe('editar el saldo de una cuenta deja rastro', () => {
+  it('una cuenta nueva abre con el saldo indicado, también negativo (deuda en un banco)', async () => {
+    const { saveAccount } = await import('./accounts');
+    const d = saveAccount(emptyData(), { id: 'b', name: 'Bank of America', kind: 'checking', balance: -15000, currency: 'USD', source: 'manual' }, '2026-12-01');
+    expect(d.accounts.find((a) => a.id === 'b')?.balance).toBe(-15000);
+    expect(d.transactions).toHaveLength(0);
+  });
+  it('corregir el saldo de una cuenta con movimientos crea un ajuste por la diferencia exacta', async () => {
+    const { saveAccount, ADJUST_CATEGORY } = await import('./accounts');
+    let d = emptyData();
+    d.accounts = [{ id: 'a', name: 'BBVA', kind: 'checking', balance: 50000, currency: 'EUR', source: 'manual' }];
+    d = saveAccount(d, { ...d.accounts[0], name: 'BBVA ES', balance: 47550 }, '2026-12-01');
+    expect(d.accounts[0]).toMatchObject({ name: 'BBVA ES', balance: 47550 });
+    expect(d.transactions).toHaveLength(1);
+    expect(d.transactions[0]).toMatchObject({ amount: -2450, categoryId: ADJUST_CATEGORY, date: '2026-12-01' });
+    const m = monthSummary({ ...d, categories: d.categories }, '2026-12');
+    expect(m.expenses).toBe(0); // el ajuste no cuenta como gasto
+  });
+  it('editar solo el nombre no toca el saldo ni crea movimientos', async () => {
+    const { saveAccount } = await import('./accounts');
+    let d = emptyData();
+    d.accounts = [{ id: 'a', name: 'BBVA', kind: 'checking', balance: 50000, currency: 'EUR', source: 'manual' }];
+    d = saveAccount(d, { ...d.accounts[0], name: 'Otro nombre' }, '2026-12-01');
+    expect(d.accounts[0].balance).toBe(50000);
+    expect(d.transactions).toHaveLength(0);
+  });
+});

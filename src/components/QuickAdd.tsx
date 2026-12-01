@@ -14,6 +14,7 @@ import { COACH } from './Coach';
 import { useStore } from '../store';
 import { CategoryPicker } from './CategoryPicker';
 import { Equivalent, type EquivResult } from './Equivalent';
+import { ExchangeEditor } from './ExchangeEditor';
 import { Icon } from './icons';
 import { Sheet, toast } from './ui';
 import { t as _t } from '../lib/i18n';
@@ -41,7 +42,9 @@ export function saveTransaction(data: AppData, t: Omit<Transaction, 'id'>): { ne
 /** Entrada manual rápida: importe, categoría y listo. Pensada para efectivo y gastos pequeños. */
 export function QuickAdd({ onClose, onVoice, prefill }: { onClose: () => void; onVoice: () => void; prefill?: Prefill }) {
   const { data, update } = useStore();
-  const [kind, setKind] = useState<'expense' | 'income'>(prefill?.kind ?? 'expense');
+  const [kind, setKind] = useState<'expense' | 'income'>(prefill?.kind === 'income' ? 'income' : 'expense');
+  // Gasto, ingreso o cambio de divisa (dos cuentas, regla de tres): todo se registra desde aquí.
+  const [mode, setMode] = useState<'movement' | 'exchange'>(prefill?.kind === 'exchange' ? 'exchange' : 'movement');
   const [amount, setAmount] = useState(prefill?.amount ?? '');
   const [description, setDescription] = useState(prefill?.merchant ?? '');
   const [categoryId, setCategoryId] = useState<string | null>(null);
@@ -135,6 +138,23 @@ export function QuickAdd({ onClose, onVoice, prefill }: { onClose: () => void; o
     onClose();
   };
 
+  const tabs = (
+    <div className="seg" role="tablist" aria-label={_t("Tipo de movimiento")}>
+      <button role="tab" aria-selected={mode === 'movement' && kind === 'expense'} className={mode === 'movement' && kind === 'expense' ? 'on' : ''} onClick={() => { setMode('movement'); setKind('expense'); setCategoryId(null); }}>{_t("Gasto")}</button>
+      <button role="tab" aria-selected={mode === 'movement' && kind === 'income'} className={mode === 'movement' && kind === 'income' ? 'on' : ''} onClick={() => { setMode('movement'); setKind('income'); setCategoryId(null); }}>{_t("Ingreso")}</button>
+      <button role="tab" aria-selected={mode === 'exchange'} className={mode === 'exchange' ? 'on' : ''} onClick={() => setMode('exchange')}>{_t("Cambio")}</button>
+    </div>
+  );
+
+  if (mode === 'exchange') {
+    return (
+      <Sheet title={_t("Nuevo movimiento")} onClose={onClose}>
+        {tabs}
+        <ExchangeEditor onDone={onClose} />
+      </Sheet>
+    );
+  }
+
   return (
     <Sheet title={_t("Nuevo movimiento")} onClose={onClose}>
       {asking && (
@@ -161,10 +181,7 @@ export function QuickAdd({ onClose, onVoice, prefill }: { onClose: () => void; o
           <div className="small muted">{_t("Una foto y la IA rellena importe, comercio y fecha. La foto no se guarda.")}</div>
         </span>
       </button>
-      <div className="seg">
-        <button className={kind === 'expense' ? 'on' : ''} onClick={() => { setKind('expense'); setCategoryId(null); }}>{_t("Gasto")}</button>
-        <button className={kind === 'income' ? 'on' : ''} onClick={() => { setKind('income'); setCategoryId(null); }}>{_t("Ingreso")}</button>
-      </div>
+      {tabs}
       <div className="amount-wrap">
         <input className="amount-input" inputMode="decimal" placeholder="0" autoFocus value={amount} onChange={(e) => setAmount(e.target.value)} aria-label={_t("Importe")} onKeyDown={(e) => e.key === 'Enter' && save()} style={{ width: `${Math.max(2, amount.length + 1)}ch`, maxWidth: '80%' }} />
         <span className="cur">{currency}</span>

@@ -2,7 +2,7 @@
 export interface Prefill {
   amount?: string;
   merchant?: string;
-  kind?: 'expense' | 'income';
+  kind?: 'expense' | 'income' | 'exchange';
   currency?: string;
   account?: string;
   date?: string;
@@ -32,7 +32,7 @@ export function prefillFromUrl(search: string): Prefill | null {
   const merchant = first(p, 'comercio', 'concepto', 'merchant', 'desc');
   if (merchant) out.merchant = merchant.slice(0, 80);
   const tipo = first(p, 'tipo', 'kind')?.toLowerCase();
-  if (tipo) out.kind = /ingres|income|cobro/.test(tipo) ? 'income' : 'expense';
+  if (tipo) out.kind = /cambio|exchange/.test(tipo) ? 'exchange' : /ingres|income|cobro/.test(tipo) ? 'income' : 'expense';
   const cur = first(p, 'moneda', 'currency')?.toUpperCase();
   if (cur && /^[A-Z]{3,5}$/.test(cur)) out.currency = cur;
   const acc = first(p, 'cuenta', 'account');

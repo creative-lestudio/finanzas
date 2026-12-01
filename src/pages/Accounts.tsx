@@ -3,7 +3,8 @@ import { AccountForm } from '../components/AccountForm';
 import { AccountLogo, KIND_LABEL } from '../components/AccountLogo';
 import { GuideTip } from '../components/GuideCard';
 import { Icon } from '../components/icons';
-import { Sheet } from '../components/ui';
+import { Bars, Money, Sheet } from '../components/ui';
+import { saveAccount } from '../lib/accounts';
 import { accountBase, accountStatus } from '../lib/fx';
 import { netWorth } from '../lib/health';
 import { daysBetween, formatMoney, today } from '../lib/money';
@@ -31,7 +32,7 @@ function freshness(date?: string): { text: string; tone: 'good' | 'warn' | 'mute
 }
 
 /** Estado de todas tus cuentas, con su logo, saldo, equivalente y cuándo se movieron por última vez. */
-export function Accounts({ onView, onAdd }: { onView: (accountId: string) => void; onAdd: () => void }) {
+export function Accounts({ onView, onAdd, onExchange }: { onView: (accountId: string) => void; onAdd: () => void; onExchange: () => void }) {
   const { data, update } = useStore();
   const [edit, setEdit] = useState<Partial<Account> | null>(null);
   const base = data.settings.currency;
@@ -73,10 +74,20 @@ export function Accounts({ onView, onAdd }: { onView: (accountId: string) => voi
     <>
       <GuideTip task="accounts" />
       <div className="hero glass">
-        <div className="small secondary">{_t("Total en cuentas ·")} {base}</div>
-        <div className="big" style={{ fontSize: 38 }}>{formatMoney(nw.liquid, base)}</div>
-        <div className="small secondary">{_t("Patrimonio neto")} {formatMoney(nw.net, base)} · {data.accounts.length} {_t("cuentas")}</div>
+        <div className="small secondary">{_t("Patrimonio neto ·")} {base}</div>
+        <div className="big" style={{ fontSize: 40 }}>{formatMoney(nw.net, base)}</div>
+        <div className="row small secondary wrap" style={{ gap: 14 }}>
+          <span>{_t("Activos")} <Money cents={nw.assets} /></span>
+          <span>{_t("Deudas")} <Money cents={-nw.liabilities} /></span>
+          <span>{_t("Liquidez")} <Money cents={nw.liquid} /></span>
+        </div>
       </div>
+      {Object.values(nw.byKind).some((v) => v > 0) && (
+        <div className="card glass">
+          <h2>{_t("Composición de tus activos")}</h2>
+          <Bars rows={(Object.keys(KIND_LABEL) as AccountKind[]).filter((k) => nw.byKind[k] > 0).map((k) => ({ label: KIND_LABEL[k], value: nw.byKind[k] }))} />
+        </div>
+      )}
 
       {GROUPS.map((g) => {
         const accs = data.accounts.filter((a) => g.kinds.includes(a.kind));
@@ -90,20 +101,22 @@ export function Accounts({ onView, onAdd }: { onView: (accountId: string) => voi
         );
       })}
 
+      <button className="btn primary block mb" onClick={onExchange}><Icon name="swap" size={18} /> {_t("Registrar un cambio de divisa")}</button>
       <div className="grid2">
         <button className="btn glass block" onClick={() => setEdit({ kind: 'checking', currency: base, source: 'manual' })}><Icon name="plus" size={18} /> {_t("Nueva cuenta")}</button>
         <button className="btn glass block" onClick={onAdd}><Icon name="plus" size={18} /> {_t("Movimiento")}</button>
       </div>
-      <p className="tiny muted center">{_t("Toca «Editar» para actualizar el saldo, cambiar el nombre o ponerle el logo de tu banco.")}</p>
+      <p className="tiny muted center">{_t("El saldo se mueve solo con tus gastos, ingresos y cambios. Toca «Editar» para cambiar el nombre o el logo; corregir el saldo a mano pide confirmación.")}</p>
 
       {edit && (
         <Sheet title={edit.id ? _t("Editar cuenta") : _t("Nueva cuenta")} onClose={() => setEdit(null)}>
           <AccountForm
             value={edit}
             onSave={(a) => {
-              update((d) => ({ ...d, accounts: d.accounts.some((x) => x.id === a.id) ? d.accounts.map((x) => (x.id === a.id ? a : x)) : [...d.accounts, a] }));
+              update((d) => saveAccount(d, a, today()));
               setEdit(null);
             }}
+            onRegisterMovement={() => { setEdit(null); onAdd(); }}
             onDelete={edit.id ? () => {
               if (!confirm('¿Eliminar la cuenta y todos sus movimientos?')) return;
               update((d) => ({ ...d, accounts: d.accounts.filter((x) => x.id !== edit.id), transactions: d.transactions.filter((t) => t.accountId !== edit.id) }));

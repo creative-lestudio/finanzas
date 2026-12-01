@@ -645,3 +645,14 @@ table.simple td.r, table.simple th.r { text-align: right; }
 .mentor.warn { border-left-color: var(--bad); }
 .mentor.praise { border-left-color: var(--good); }
 .callout { margin: 10px 0; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--accent); background: var(--fill, rgb(120 130 150 / 0.1)); font-size: 13.5px; line-height: 1.45; }
+
+/* Menú con identidad propia: icono sobre píldora de acento, punto indicador y botón «+» con anillo */
+.tabbar button { position: relative; }
+.tabbar button svg { padding: 3px 9px; box-sizing: content-box; border-radius: 999px; transition: background 0.4s var(--spring), transform 0.4s var(--spring); }
+.tabbar button.on { background: none; color: var(--accent-ink); font-weight: 800; }
+.tabbar button.on svg { background: var(--accent-soft); transform: translateY(-1px); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent); }
+.tabbar button.on::after { content: ''; position: absolute; bottom: 1px; width: 4px; height: 4px; border-radius: 50%; background: var(--accent); }
+.tabbar button span { margin-bottom: 3px; }
+.tabbar.lg { box-shadow: 0 10px 30px -12px color-mix(in srgb, var(--accent) 45%, transparent); }
+.fab { background: linear-gradient(145deg, var(--accent), color-mix(in srgb, var(--accent) 60%, #000)); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent), 0 12px 26px -8px color-mix(in srgb, var(--accent) 70%, transparent); }
+@media (max-width: 430px) { .tabbar button svg { padding: 3px 6px; } }

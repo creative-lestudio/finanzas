@@ -27,6 +27,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
   { id: 'other_income', name: 'Otros ingresos', icon: '💰', kind: 'income' },
   { id: 'transfer', name: 'Traspaso entre cuentas', icon: '🔄', kind: 'transfer' },
   { id: 'exchange', name: 'Cambio de divisa', icon: '💱', kind: 'transfer' },
+  { id: 'adjust', name: 'Ajuste de saldo', icon: '⚖️', kind: 'transfer' },
   { id: 'freelance', name: 'Trabajo freelance', icon: '🧑‍💻', kind: 'income' },
   { id: 'remittance', name: 'Remesas', icon: '📨', kind: 'income' },
 ];

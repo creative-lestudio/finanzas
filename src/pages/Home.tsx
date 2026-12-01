@@ -31,7 +31,7 @@ const KIND_NAME: Record<Account['kind'], string> = {
   checking: _t('Cuenta'), savings: _t('Ahorro'), cash: _t('Efectivo'), investment: _t('Inversión'), crypto: _t('Cripto'), card: _t('Tarjeta'), loan: _t('Préstamo'),
 };
 
-export function Home({ go, openVoice, openAdd, hidden }: { go: (p: Page) => void; openVoice: () => void; openAdd: () => void; hidden: boolean }) {
+export function Home({ go, openVoice, openAdd, openExchange, hidden }: { go: (p: Page) => void; openVoice: () => void; openAdd: () => void; openExchange: () => void; hidden: boolean }) {
   const { data, update } = useStore();
   const now = today();
   const month = now.slice(0, 7);
@@ -114,7 +114,7 @@ export function Home({ go, openVoice, openAdd, hidden }: { go: (p: Page) => void
       )}
       {/* Tarjetas deslizables: patrimonio, posición global y inversiones */}
       <div className="carousel" tabIndex={0} role="region" ref={carousel} onScroll={onScroll} aria-label={_t("Tus saldos")}>
-        <section className="balance b1" onClick={() => go('wealth')} aria-label={_t("Patrimonio neto")}>
+        <section className="balance b1" onClick={() => go('accounts')} aria-label={_t("Patrimonio neto")}>
           <div className="label"><Icon name="chart" size={16} /> {_t("Patrimonio neto")}</div>
           <div className="amount">{formatMoney(view.nw.net, base)}</div>
           <div className="meta">{_t("Lo que tienes menos lo que debes")}</div>
@@ -124,13 +124,13 @@ export function Home({ go, openVoice, openAdd, hidden }: { go: (p: Page) => void
             <div><span>{_t("Este mes")}</span><span className="v">{saved >= 0 ? '+' : ''}{formatMoney(saved)}</span></div>
           </div>
         </section>
-        <section className="balance b2" onClick={() => go('wealth')} aria-label={_t("Posición global")}>
+        <section className="balance b2" onClick={() => go('accounts')} aria-label={_t("Posición global")}>
           <div className="label"><Icon name="wallet" size={16} /> {_t("Posición global · disponible")}</div>
           <div className="amount">{formatMoney(view.nw.liquid, base)}</div>
           <div className="meta">{_t("En")} {view.liquidAccounts.length} {_t("cuentas ·")} {view.currencies.join(', ')}</div>
           <div className="rows">{view.liquidAccounts.slice(0, 4).map(accountRow)}</div>
         </section>
-        <section className="balance b3" onClick={() => go('wealth')} aria-label={_t("Inversiones")}>
+        <section className="balance b3" onClick={() => go('accounts')} aria-label={_t("Inversiones")}>
           <div className="label"><Icon name="trend" size={16} /> {_t("Inversiones")}</div>
           <div className="amount">{formatMoney(view.investTotal, base)}</div>
           <div className="meta">
@@ -153,7 +153,7 @@ export function Home({ go, openVoice, openAdd, hidden }: { go: (p: Page) => void
         {([
           ['mic', 'Dictar', openVoice],
           ['plus', 'Añadir', openAdd],
-          ['swap', 'Cambio', () => go('fx')],
+          ['swap', 'Cambio', openExchange],
           ['sparkles', 'Asesor', () => go('assistant')],
         ] as const).map(([icon, label, fn]) => (
           <button key={label} onClick={fn}>
