@@ -222,6 +222,8 @@ export interface CategoryRule {
 }
 
 export interface Settings {
+  /** Correcciones a los gastos e ingresos fijos detectados: importe exacto o «no es fijo». Clave = la del detector. */
+  fixedOverrides?: Record<string, { amount?: number; ignore?: boolean }>;
   /** Modo privado: ninguna función envía datos a terceros. */
   offlineOnly: boolean;
   /** Mostrar el saldo disponible en el widget de la pantalla de inicio (solo apps instaladas). */

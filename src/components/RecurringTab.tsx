@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
-import { toBase } from '../lib/fx';
-import { formatMoney, parseAmount, today, uid } from '../lib/money';
-import { FREQ_LABEL, monthlyEquivalent } from '../lib/recurring';
+import { detectFixed, fixedTotals, FIXED_LABEL, type FixedItem } from '../lib/fixed';
+import { formatMoney, parseAmount, prettyDescription, today, uid } from '../lib/money';
+import { FREQ_LABEL } from '../lib/recurring';
 import type { Recurring } from '../lib/types';
 import { useStore } from '../store';
 import { CategoryPicker } from './CategoryPicker';
@@ -15,31 +15,71 @@ const FREQS: Recurring['freq'][] = ['weekly', 'monthly', 'yearly'];
 export function RecurringTab() {
   const { data, update } = useStore();
   const [edit, setEdit] = useState<Partial<Recurring> | null>(null);
+  const [fix, setFix] = useState<FixedItem | null>(null);
+  const [showHidden, setShowHidden] = useState(false);
   const base = data.settings.currency;
   const rules = [...(data.recurring ?? [])].sort((a, b) => a.next.localeCompare(b.next));
   const cur = (id: string) => data.accounts.find((a) => a.id === id)?.currency ?? base;
-  const monthly = useMemo(() => {
-    let out = 0, inc = 0;
-    for (const r of rules.filter((x) => x.active)) {
-      const v = toBase(data, monthlyEquivalent(r), cur(r.accountId), today());
-      if (v < 0) out += v; else inc += v;
-    }
-    return { out, inc };
-  }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
+  const detected = useMemo(() => detectFixed(data), [data]);
+  const totals = useMemo(() => fixedTotals(data, detected), [data, detected]);
+  const live = detected.filter((i) => !i.ignored && !i.covered);
+  const hidden = detected.filter((i) => i.ignored);
+  const setOverride = (key: string, v: { amount?: number; ignore?: boolean } | null) =>
+    update((d) => {
+      const o = { ...(d.settings.fixedOverrides ?? {}) };
+      if (v && (v.amount || v.ignore)) o[key] = v; else delete o[key];
+      return { ...d, settings: { ...d.settings, fixedOverrides: o } };
+    });
 
   return (
     <>
       <div className="card glass">
-        <h2>{_t("Cada mes, sin que lo anotes")}</h2>
+        <h2>{_t("Tus fijos estimados cada mes")}</h2>
         <div className="grid2">
-          <div><div className="tiny muted">{_t("Gastos fijos")}</div><div className="mid neg">{formatMoney(monthly.out, base)}</div></div>
-          <div><div className="tiny muted">{_t("Ingresos fijos")}</div><div className="mid pos">{formatMoney(monthly.inc, base)}</div></div>
+          <div><div className="tiny muted">{_t("Ingresos fijos")}</div><div className="mid pos">{formatMoney(totals.income, base)}</div></div>
+          <div><div className="tiny muted">{_t("Gastos fijos")}</div><div className="mid neg">{formatMoney(-totals.expenses, base)}</div></div>
         </div>
-        <p className="tiny muted" style={{ marginBottom: 0 }}>{_t("Se crean solos el día que tocan, en la cuenta que elijas. Aparecen en Movimientos con el icono de repetición.")}</p>
+        <div className="row" style={{ justifyContent: 'space-between', marginTop: 8 }}>
+          <span className="small muted">{_t("Te quedaría libre")}</span>
+          <b className={`num ${totals.net >= 0 ? 'pos' : 'neg'}`}>{totals.net >= 0 ? '+' : ''}{formatMoney(totals.net, base)}</b>
+        </div>
+        <p className="tiny muted" style={{ marginBottom: 0 }}>{_t("Predicción a partir de lo que ya se repite en tus movimientos. Toca cualquier fila para poner el importe exacto.")}</p>
       </div>
 
+      {live.length > 0 && (
+        <>
+          <div className="day">{_t("Detectados en tu historial")}</div>
+          <div className="card glass flush">
+            <ul className="list">
+              {live.map((i) => (
+                <li key={i.key} className="tap" onClick={() => setFix(i)} style={{ opacity: i.stopped ? 0.55 : 1 }}>
+                  <CatBadge id={i.categoryId} />
+                  <div className="grow">
+                    <div className="ellipsis">{prettyDescription(i.name)}</div>
+                    <div className="small muted">
+                      {_t(FIXED_LABEL[i.freq])} · {i.count} {_t("veces")}{i.max - i.min > i.typical * 0.05 ? ` · ${formatMoney(i.min, i.currency)}–${formatMoney(i.max, i.currency)}` : ''}{i.stopped ? ` · ${_t("parece que paró")}` : ''}{i.edited ? ` · ${_t("corregido")}` : ''}
+                    </div>
+                  </div>
+                  <b className={`num ${i.sign < 0 ? 'neg' : 'pos'}`}>{i.sign < 0 ? '−' : '+'}{formatMoney(i.amount, i.currency)}</b>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </>
+      )}
+      {hidden.length > 0 && (
+        <button className="btn ghost block small muted" onClick={() => setShowHidden((v) => !v)}>{showHidden ? _t("Ocultar descartados") : `${_t("Ver descartados")} (${hidden.length})`}</button>
+      )}
+      {showHidden && hidden.map((i) => (
+        <div key={i.key} className="card glass row" style={{ padding: 12 }}>
+          <div className="grow small ellipsis">{i.name}</div>
+          <button className="btn sm tinted" onClick={() => setOverride(i.key, i.edited ? { amount: i.amount } : null)}>{_t("Volver a contar")}</button>
+        </div>
+      ))}
+
+      {rules.length > 0 && <div className="day">{_t("Se anotan solos")}</div>}
       {rules.length === 0 ? (
-        <Empty>{_t("Anota una vez el alquiler, Netflix, el gimnasio o tu sueldo y se repetirán solos.")}</Empty>
+        live.length === 0 && <Empty>{_t("Cuando un gasto o ingreso se repita 2 o 3 meses, lo detecto aquí solo. También puedes anotar una vez el alquiler o tu sueldo y que se repita solo.")}</Empty>
       ) : (
         <div className="card glass flush">
           <ul className="list">
@@ -58,6 +98,11 @@ export function RecurringTab() {
       )}
       <button className="btn block glass" onClick={() => setEdit({ freq: 'monthly', active: true, next: today() })}><Icon name="plus" size={18} /> {_t("Nuevo recurrente")}</button>
 
+      {fix && <FixedSheet item={fix} onClose={() => setFix(null)} setOverride={setOverride} onAuto={(i) => {
+        update((d) => ({ ...d, recurring: [...(d.recurring ?? []), { id: uid(), accountId: i.accountId, amount: i.sign * i.amount, description: i.name, categoryId: i.categoryId, freq: i.freq === 'weekly' ? 'weekly' : 'monthly', next: i.nextDate, day: Number(i.lastDate.slice(8)), active: true }] }));
+        toast(_t("Listo: se anotará solo desde la próxima fecha."));
+        setFix(null);
+      }} />}
       {edit && (
         <Sheet title={edit.id ? _t("Editar recurrente") : _t("Nuevo recurrente")} onClose={() => setEdit(null)}>
           <RecurringForm
@@ -124,5 +169,24 @@ function RecurringForm({ value, onSave, onDelete }: { value: Partial<Recurring>;
       <button className="btn primary block mt" disabled={!ok} onClick={() => onSave({ id: value.id ?? '', accountId, amount: kind === 'expense' ? -Math.abs(cents!) : Math.abs(cents!), description: description.trim(), categoryId: categoryId!, freq, next, day: Number(next.slice(8)), end: end || undefined, active })}>{_t("Guardar")}</button>
       {onDelete && <button className="btn danger block mt" onClick={onDelete}>{_t("Eliminar")}</button>}
     </>
+  );
+}
+
+/** Corregir un fijo detectado: importe exacto, descartarlo o hacer que se anote solo. */
+function FixedSheet({ item, onClose, setOverride, onAuto }: { item: FixedItem; onClose: () => void; setOverride: (key: string, v: { amount?: number; ignore?: boolean } | null) => void; onAuto: (i: FixedItem) => void }) {
+  const [amount, setAmount] = useState(String(item.amount / 100).replace('.', ','));
+  const cents = parseAmount(amount);
+  return (
+    <Sheet title={prettyDescription(item.name)} onClose={onClose}>
+      <p className="small muted" style={{ marginTop: 0 }}>{_t(FIXED_LABEL[item.freq])} · {item.count} {_t("veces")} · {_t("último")} {item.lastDate} · {_t("próximo")} {item.nextDate}</p>
+      <div className="amount-wrap">
+        <input className="amount-input" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} aria-label={_t("Importe exacto")} style={{ width: `${Math.max(2, amount.length + 1)}ch`, maxWidth: '80%' }} />
+        <span className="cur">{item.currency}</span>
+      </div>
+      <p className="tiny muted" style={{ textAlign: 'center' }}>{_t("Detectado")}: {formatMoney(item.typical, item.currency)}</p>
+      <button className="btn primary block" disabled={!cents || cents <= 0} onClick={() => { setOverride(item.key, cents === item.typical ? null : { amount: cents! }); onClose(); }}>{_t("Guardar importe exacto")}</button>
+      <button className="btn glass block mt" onClick={() => onAuto(item)}>{_t("Que se anote solo")}</button>
+      <button className="btn ghost block mt small muted" onClick={() => { setOverride(item.key, { ignore: true, amount: item.edited ? item.amount : undefined }); onClose(); }}>{_t("No es fijo: no contarlo")}</button>
+    </Sheet>
   );
 }

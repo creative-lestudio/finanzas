@@ -19,6 +19,7 @@ import { futureValue, goalProgress } from './goals';
 import { merge3 } from './merge';
 import { toSharedExpenses, type CloudEntry } from './cloudShared';
 import { actionFromTool, applyAction } from './actions';
+import { detectFixed, fixedTotals } from './fixed';
 import { parseVoiceLocal } from './voice';
 import { applyExcelImport, exportWorkbook, readWorkbook } from './excel';
 import { monthSummary } from './insights';
@@ -1045,5 +1046,28 @@ describe('asistente: acciones propuestas', () => {
     expect(d.accounts[0].balance).toBe(10000 - 1250);
     d = applyAction(d, actionFromTool('propose_debt', { direction: 'owed', person: 'Ana', amount: 30, currency: 'USD' }, d)[0]).next;
     expect(d.debts).toHaveLength(1);
+  });
+});
+
+describe('fijos detectados', () => {
+  it('detecta alquiler, nómina y suma mensual; respeta correcciones', () => {
+    const d = emptyData();
+    d.accounts = [{ id: 'a', name: 'Banco', kind: 'checking', balance: 0, currency: 'EUR', source: 'manual' }];
+    const mk = (date: string, amount: number, description: string, categoryId: string) => ({ id: `${description}${date}`, accountId: 'a', date, amount, description, categoryId, categorySource: 'user' as const });
+    d.transactions = [
+      mk('2026-09-01', -80000, 'Alquiler piso', 'home'), mk('2026-10-01', -80000, 'Alquiler piso', 'home'), mk('2026-11-02', -80000, 'Alquiler piso', 'home'),
+      mk('2026-09-28', 200000, 'Nómina empresa', 'salary'), mk('2026-10-28', 205000, 'Nómina empresa', 'salary'), mk('2026-11-27', 200000, 'Nómina empresa', 'salary'),
+      mk('2026-11-10', -4500, 'Café', 'coffee'),
+    ];
+    const items = detectFixed(d, '2026-12-01');
+    expect(items.map((i) => i.name).sort()).toEqual(['Alquiler piso', 'Nómina empresa']);
+    const t = fixedTotals(d, items, '2026-12-01');
+    expect(t.expenses).toBe(80000);
+    expect(t.income).toBe(200000);
+    const rent = items.find((i) => i.name === 'Alquiler piso')!;
+    d.settings.fixedOverrides = { [rent.key]: { amount: 85000 } };
+    expect(fixedTotals(d, detectFixed(d, '2026-12-01'), '2026-12-01').expenses).toBe(85000);
+    d.settings.fixedOverrides = { [rent.key]: { ignore: true } };
+    expect(fixedTotals(d, detectFixed(d, '2026-12-01'), '2026-12-01').expenses).toBe(0);
   });
 });

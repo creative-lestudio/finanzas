@@ -3,7 +3,7 @@ import { childrenOf, rootOf } from '../lib/categories';
 import { categoryColor } from '../lib/families';
 import { txBase } from '../lib/fx';
 import { netWorth } from '../lib/health';
-import { formatMoney, prettyDescription } from '../lib/money';
+import { addMonths, formatMoney, prettyDescription, today } from '../lib/money';
 import { buildReport, monthsFor, ranking, type RangeKey } from '../lib/reports';
 import { useStore } from '../store';
 import { Donut, MonthBars } from './Charts';
@@ -12,12 +12,124 @@ import { Segmented } from './ui';
 import { t as _t, LOCALE } from '../lib/i18n';
 
 /** Resumen global: posición, ingresos y gastos totales y por mes, y su reparto por categoría. */
+type Mode = 'month' | 'compare' | 'range';
+
+const monthLabel = (m: string) => {
+  const l = new Date(`${m}-15`).toLocaleDateString(LOCALE, { month: 'long', year: 'numeric' });
+  return l.charAt(0).toUpperCase() + l.slice(1);
+};
+
+/** Selector de mes concreto: flechas y lista con todos los meses con datos. */
+function MonthPicker({ value, onChange, label }: { value: string; onChange: (m: string) => void; label?: string }) {
+  const { data } = useStore();
+  const all = useMemo(() => [...monthsFor(data, 'all')].reverse(), [data]);
+  const list = all.includes(value) ? all : [value, ...all];
+  const i = list.indexOf(value);
+  return (
+    <div className="row" style={{ gap: 6, alignItems: 'center' }}>
+      <button className="icon-btn lg" disabled={i >= list.length - 1} onClick={() => onChange(list[i + 1])} aria-label={_t("Mes anterior")}>‹</button>
+      <label className="grow" style={{ margin: 0 }}>
+        {label && <span className="tiny muted">{label}</span>}
+        <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={label ?? _t("Mes")}>
+          {list.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}
+        </select>
+      </label>
+      <button className="icon-btn lg" disabled={i <= 0} onClick={() => onChange(list[i - 1])} aria-label={_t("Mes siguiente")}>›</button>
+    </div>
+  );
+}
+
+/** Resumen global: un mes entero, dos meses comparados o un periodo (3, 12 meses, todo). */
 export function Reports() {
   const { data } = useStore();
-  const base = data.settings.currency;
+  const current = today().slice(0, 7);
+  const [mode, setMode] = useState<Mode>('month');
   const [range, setRange] = useState<RangeKey>('3');
+  const [a, setA] = useState(current);
+  const [b, setB] = useState(addMonths(current, -1));
+  return (
+    <>
+      <Segmented value={mode} onChange={(v) => setMode(v as Mode)} options={[['month', 'Un mes'], ['compare', 'Comparar'], ['range', 'Periodo']]} />
+      {mode === 'month' && (
+        <>
+          <div className="mb"><MonthPicker value={a} onChange={setA} /></div>
+          <ReportBody months={[a]} />
+        </>
+      )}
+      {mode === 'compare' && (
+        <>
+          <div className="mb" style={{ display: 'grid', gap: 10 }}>
+            <MonthPicker value={a} onChange={setA} label={_t("Mes")} />
+            <MonthPicker value={b} onChange={setB} label={_t("Comparado con")} />
+          </div>
+          <Compare a={a} b={b} data={data} />
+        </>
+      )}
+      {mode === 'range' && (
+        <>
+          <Segmented value={range} onChange={(v) => setRange(v as RangeKey)} options={[['3', '3 meses'], ['12', '12 meses'], ['all', 'Todo']]} />
+          <ReportBody months={monthsFor(data, range)} />
+        </>
+      )}
+    </>
+  );
+}
+
+/** Dos meses frente a frente: totales y categorías con su diferencia. */
+function Compare({ a, b, data }: { a: string; b: string; data: ReturnType<typeof useStore>['data'] }) {
+  const base = data.settings.currency;
+  const ra = useMemo(() => buildReport(data, [a]), [data, a]);
+  const rb = useMemo(() => buildReport(data, [b]), [data, b]);
+  const name = (id: string) => data.categories.find((c) => c.id === id)?.name ?? id;
+  const pct = (x: number, y: number) => (y ? Math.round(((x - y) / y) * 100) : null);
+  const row = (label: string, x: number, y: number, goodWhenUp: boolean) => {
+    const d = x - y;
+    const p = pct(x, y);
+    const good = d === 0 ? null : goodWhenUp ? d > 0 : d < 0;
+    return (
+      <div key={label} className="cmp-row">
+        <span className="grow ellipsis">{label}</span>
+        <span className="num">{formatMoney(x, base)}</span>
+        <span className="num muted">{formatMoney(y, base)}</span>
+        <b className={`num ${good === null ? '' : good ? 'pos' : 'neg'}`}>{d > 0 ? '+' : ''}{formatMoney(d, base)}{p !== null && <span className="tiny" style={{ display: 'block', fontWeight: 600 }}>{d > 0 ? '+' : ''}{p} %</span>}</b>
+      </div>
+    );
+  };
+  const ids = (x: Record<string, number>, y: Record<string, number>) => [...new Set([...Object.keys(x), ...Object.keys(y)])].sort((m, n) => Math.max(y[n] ?? 0, x[n] ?? 0) - Math.max(y[m] ?? 0, x[m] ?? 0));
+  const expIds = ids(ra.expenseByRoot, rb.expenseByRoot).filter((id) => (ra.expenseByRoot[id] ?? 0) > 0 || (rb.expenseByRoot[id] ?? 0) > 0);
+  const incIds = ids(ra.incomeByRoot, rb.incomeByRoot).filter((id) => (ra.incomeByRoot[id] ?? 0) > 0 || (rb.incomeByRoot[id] ?? 0) > 0);
+  const head = (
+    <div className="cmp-row tiny muted" style={{ fontWeight: 600 }}>
+      <span className="grow" /><span className="num">{monthLabel(a).split(' ')[0]}</span><span className="num">{monthLabel(b).split(' ')[0]}</span><span className="num">{_t("Diferencia")}</span>
+    </div>
+  );
+  return (
+    <>
+      <div className="card glass">
+        <h2>{monthLabel(a)} {_t("frente a")} {monthLabel(b)}</h2>
+        {head}
+        {row(_t("Ingresos"), ra.income, rb.income, true)}
+        {row(_t("Gastos"), ra.expenses, rb.expenses, false)}
+        {row(_t("Balance"), ra.net, rb.net, true)}
+      </div>
+      <div className="card glass">
+        <h2>{_t("Gastos por categoría")}</h2>
+        {expIds.length === 0 ? <p className="small muted" style={{ margin: 0 }}>{_t("Sin gastos en estos meses.")}</p> : <>{head}{expIds.map((id) => row(name(id), ra.expenseByRoot[id] ?? 0, rb.expenseByRoot[id] ?? 0, false))}</>}
+      </div>
+      {incIds.length > 0 && (
+        <div className="card glass">
+          <h2>{_t("Ingresos por categoría")}</h2>
+          {head}{incIds.map((id) => row(name(id), ra.incomeByRoot[id] ?? 0, rb.incomeByRoot[id] ?? 0, true))}
+        </div>
+      )}
+    </>
+  );
+}
+
+function ReportBody({ months }: { months: string[] }) {
+  const { data } = useStore();
+  const base = data.settings.currency;
   const [open, setOpen] = useState<string | null>(null);
-  const months = useMemo(() => monthsFor(data, range), [data, range]);
   const r = useMemo(() => buildReport(data, months), [data, months]);
   const nw = useMemo(() => netWorth(data), [data]);
   const name = (id: string) => data.categories.find((c) => c.id === id)?.name ?? id;
@@ -27,8 +139,6 @@ export function Reports() {
 
   return (
     <>
-      <Segmented value={range} onChange={(v) => setRange(v as RangeKey)} options={[['1', 'Este mes'], ['3', '3 meses'], ['12', '12 meses'], ['all', 'Todo']]} />
-
       <div className="grid2 mb">
         <div className="card glass"><h2>{_t("Patrimonio neto")}</h2><div className="mid">{formatMoney(nw.net, base)}</div><div className="tiny muted">{_t("Hoy")}</div></div>
         <div className="card glass"><h2>{_t("Disponible")}</h2><div className="mid">{formatMoney(nw.liquid, base)}</div><div className="tiny muted">{_t("Cuentas y efectivo")}</div></div>
