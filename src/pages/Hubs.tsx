@@ -26,7 +26,7 @@ export function PlanHub({ initial }: { initial: Sec }) {
   return (
     <>
       <div className="seg scroll" role="tablist">
-        {([['budgets', 'Presupuestos'], ['goals', 'Metas'], ['debts', 'Deudas'], ['recurring', 'Fijos'], ['compare', 'Comparativa']] as [Sec, string][]).map(([v, l]) => (
+        {([['budgets', 'Presupuestos'], ['goals', 'Metas'], ['debts', 'Deudas'], ['recurring', 'Fijos'], ['compare', 'Comparar']] as [Sec, string][]).map(([v, l]) => (
           <button key={v} role="tab" aria-selected={sec === v} className={sec === v ? 'on' : ''} onClick={() => setSec(v)}>{l}</button>
         ))}
       </div>

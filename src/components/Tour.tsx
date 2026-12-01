@@ -36,53 +36,8 @@ const SLIDES: Slide[] = [
     ),
   },
   {
-    title: _t("Global: tu posición"),
-    text: (
-      <>
-        {_t("En")} <b>{_t("Global")}</b> {_t("ves tu patrimonio y lo que gastas este mes. Desliza la tarjeta azul para ver saldo e inversiones. El")} <b>{_t("ojito")}</b> {_t("oculta los importes cuando alguien mira. En")} <b>{_t("Cuentas")}</b> {_t("están tus saldos y en")} <b>{_t("Movimientos")}</b>{_t(", todo lo que has registrado con su resumen.")}
-      </>
-    ),
-    viz: (
-      <div className="tv-balance">
-        <div className="tv-eye"><Icon name="eye" size={16} /></div>
-        <small>{_t("Patrimonio neto")}</small>
-        <b>13.106,44 €</b>
-        <div className="tv-dots"><i className="on" /><i /><i /></div>
-      </div>
-    ),
-  },
-  {
-    title: _t("Planea: presupuestos y metas"),
-    text: (
-      <>
-        {_t("En")} <b>{_t("Planea")}</b> {_t("fijas topes por categoría y metas con fecha. Te aviso")} <b>{_t("antes")}</b> {_t("de que te pases y te digo si vas en camino.")}
-      </>
-    ),
-    viz: (
-      <div className="tv-bars">
-        <div><span>{_t("Supermercado")}</span><span>248 / 320 €</span><i style={{ ['--w' as string]: '78%', ['--c' as string]: 'var(--warn)' }} /></div>
-        <div><span>{_t("Transporte")}</span><span>41 / 120 €</span><i style={{ ['--w' as string]: '34%', ['--c' as string]: 'var(--good)' }} /></div>
-        <div><span>{_t("Meta: viaje")}</span><span>62 %</span><i style={{ ['--w' as string]: '62%', ['--c' as string]: 'var(--support)' }} /></div>
-      </div>
-    ),
-  },
-  {
-    title: _t("Bolívares y otras monedas"),
-    text: (
-      <>
-        {_t("Al registrar un pago en Bs, indica la")} <b>{_t("tasa")}</b> {_t("(BCV, Paralelo, Euro o acordada) o el monto en dólares: la app lo cuenta en tu moneda principal. Las tasas oficiales del día se descargan solas; las ves en")} <b>{_t("Ajustes → Más herramientas → Divisas")}</b>.
-      </>
-    ),
-    viz: (
-      <div className="tv-fx">
-        <div className="tv-eq"><b>{_t("1.100.000 Bs")}</b><Icon name="swap" size={20} /><b>1.250 $</b></div>
-        <div className="tv-chips"><span>{_t("BCV")}</span><span>{_t("Paralelo")}</span><span>{_t("Euro")}</span><span className="on">{_t("Acordada")}</span></div>
-      </div>
-    ),
-  },
-  {
-    title: _t("Asesoría y seguridad"),
-    text: _t("En Asesoría puedes preguntarme sobre tus números. Todo se cifra en tu dispositivo; con tu cuenta, tus datos te siguen cifrados entre dispositivos."),
+    title: _t("Consejos y seguridad"),
+    text: _t("Toca ✨ en cualquier pantalla para pedirme consejo. Todo se cifra en tu dispositivo; con tu cuenta, tus datos te siguen cifrados entre dispositivos."),
     viz: (
       <div className="tv-sec">
         <span><Icon name="lock" size={30} /></span>

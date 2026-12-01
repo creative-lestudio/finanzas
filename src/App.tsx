@@ -418,7 +418,7 @@ function Lock() {
     return (
       <div className="lock">
         <div style={{ width: '100%', maxWidth: 400 }}>
-          <LockHero title={_t("Tu dinero, con claridad.")} sub={_t("Gastos, presupuestos y metas en bolívares, dólares y euros. Privada y cifrada.")} />
+          <LockHero title={_t("Tu dinero, con claridad.")} sub={_t("Anota gastos e ingresos en segundos, en cualquier moneda. Privado y cifrado.")} />
           <RecoveryNotice><></></RecoveryNotice>
           <div className="card lock-card">
             <p className="small muted center" style={{ marginTop: 0 }}>{_t("Crea tu cuenta o inicia sesión para guardar tus datos y usarlos en todos tus dispositivos.")}</p>
@@ -460,7 +460,7 @@ function Lock() {
   return (
     <div className="lock">
       <div style={{ width: '100%', maxWidth: 400 }}>
-      <LockHero title={isNew ? _t('Tu dinero, con claridad.') : _t('Hola de nuevo')} sub={isNew ? _t('Gastos, presupuestos y metas en bolívares, dólares y euros. Privada y cifrada.') : bioReady ? _t('Usa {bio} o tu clave de cifrado.', { bio: bioLabel() }) : _t('Introduce tu clave de cifrado para abrir tus datos.')} />
+      <LockHero title={isNew ? _t('Tu dinero, con claridad.') : _t('Hola de nuevo')} sub={isNew ? _t('Anota gastos e ingresos en segundos, en cualquier moneda. Privado y cifrado.') : bioReady ? _t('Usa {bio} o tu clave de cifrado.', { bio: bioLabel() }) : _t('Introduce tu clave de cifrado para abrir tus datos.')} />
       <RecoveryNotice><></></RecoveryNotice>
       <form className="card lock-card" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         {bioReady && (

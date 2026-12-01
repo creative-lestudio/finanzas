@@ -3,10 +3,10 @@ import { CURRENCIES } from '../lib/fx';
 import { t as _t } from '../lib/i18n';
 import { uid } from '../lib/money';
 import { defaultCurrency, detectCountry, detectRegion, REGION_LABEL, REGIONS, type Region } from '../lib/region';
-import type { Account, Profile } from '../lib/types';
+import { parseAmount } from '../lib/money';
+import type { Account } from '../lib/types';
 import { useStore } from '../store';
 import { COACH } from './Coach';
-import { ProfileQuestions, profileComplete } from './ProfileQuestions';
 import { Field } from './ui';
 
 interface Tpl {
@@ -39,7 +39,7 @@ export function Setup() {
   const [region, setRegion] = useState<Region>(data.settings.region ?? detectRegion());
   const [currency, setCurrency] = useState(data.settings.currency !== 'EUR' || region === 'ES' || region === 'EU' ? data.settings.currency : defaultCurrency());
   const [picked, setPicked] = useState<string[]>(() => TEMPLATES[region].slice(0, 2).map((t) => t.id));
-  const [profile, setProfile] = useState<Partial<Profile>>({});
+  const [bal, setBal] = useState<Record<string, string>>({});
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
 
   const chooseRegion = (r: Region) => {
@@ -51,18 +51,19 @@ export function Setup() {
   const finish = () =>
     update((d) => ({
       ...d,
-      settings: { ...d.settings, currency, region, onboarded: true, ...(profileComplete(profile) ? { profile } : {}) },
-      accounts: [
-        ...d.accounts,
-        ...TEMPLATES[region].filter((t) => picked.includes(t.id)).map((t) => ({
-          id: uid(),
-          name: _t(t.name),
-          kind: t.kind,
-          currency: t.currency === 'MAIN' ? currency : t.currency,
-          balance: 0,
-          source: 'manual' as const,
-        })),
-      ],
+      settings: { ...d.settings, currency, region, onboarded: true, ...(Object.values(bal).some((v) => parseAmount(v)) && d.settings.guide ? { guide: { ...d.settings.guide, accounts: true } } : {}) },
+      accounts: (() => {
+        // Si ya existe una cuenta del mismo tipo y moneda sin movimientos (p. ej. el «Efectivo» inicial), se reutiliza en vez de duplicarla.
+        const out = [...d.accounts];
+        for (const t of TEMPLATES[region].filter((x) => picked.includes(x.id))) {
+          const cur = t.currency === 'MAIN' ? currency : t.currency;
+          const balance = parseAmount(bal[t.id] ?? '') ?? 0;
+          const free = out.findIndex((a) => a.kind === t.kind && a.source === 'manual' && !d.transactions.some((x) => x.accountId === a.id));
+          if (free >= 0) out[free] = { ...out[free], name: _t(t.name), currency: cur, balance: balance || out[free].balance };
+          else out.push({ id: uid(), name: _t(t.name), kind: t.kind, currency: cur, balance, source: 'manual' as const });
+        }
+        return out;
+      })(),
     }));
 
   return (
@@ -93,10 +94,18 @@ export function Setup() {
             </button>
           ))}
         </div>
-        <div style={{ borderTop: '0.5px solid var(--hairline)', paddingTop: 14, marginTop: 4 }}>
-          <div className="small muted" style={{ margin: '0 4px 10px' }}>{_t("Tres toques para personalizar tus lecciones y consejos")}</div>
-          <ProfileQuestions value={profile} onChange={setProfile} />
-        </div>
+        {picked.length > 0 && (
+          <div className="mb">
+            <div className="small muted" style={{ margin: '0 4px 8px' }}>{_t("¿Cuánto tienes ahora en cada una? (puedes dejarlo en blanco o poner un saldo negativo si es una deuda)")}</div>
+            {TEMPLATES[region].filter((t) => picked.includes(t.id)).map((t) => (
+              <div key={t.id} className="field" style={{ marginBottom: 8 }}>
+                <label>{_t(t.name)}
+                  <input inputMode="decimal" placeholder="0" value={bal[t.id] ?? ''} onChange={(e) => setBal((b) => ({ ...b, [t.id]: e.target.value }))} aria-label={`${_t("Saldo de")} ${_t(t.name)}`} />
+                </label>
+              </div>
+            ))}
+          </div>
+        )}
         <button className="btn primary block" onClick={finish}>{_t("Crear mis cuentas")}</button>
         <button className="btn ghost block mt small muted" onClick={() => update((d) => ({ ...d, settings: { ...d.settings, region, currency, onboarded: true } }))}>{_t("Ahora no")}</button>
         <p className="tiny muted" style={{ marginBottom: 0 }}>{_t("Luego pon el saldo de cada una en Cuentas. Siempre puedes añadir más.")}</p>

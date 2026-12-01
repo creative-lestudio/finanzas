@@ -158,9 +158,8 @@ export function Home({ go, openVoice, openAdd, openExchange, hidden }: { go: (p:
       <div className="quick">
         {([
           ['mic', 'Dictar', openVoice],
-          ['plus', 'Añadir', openAdd],
           ['swap', 'Cambio', openExchange],
-          ['sparkles', 'Asesor', () => go('assistant')],
+          ['receipt', 'Escanear', openAdd],
         ] as const).map(([icon, label, fn]) => (
           <button key={label} onClick={fn}>
             <span className="qi lg"><Icon name={icon} size={22} /></span>

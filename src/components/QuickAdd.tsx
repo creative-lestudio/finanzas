@@ -10,7 +10,6 @@ import { guideTasks, patchGuide } from '../lib/guide';
 import { scanReceipt } from '../lib/receipt';
 import type { Prefill } from '../lib/shortcut';
 import type { AppData, Transaction } from '../lib/types';
-import { COACH } from './Coach';
 import { useStore } from '../store';
 import { CategoryPicker } from './CategoryPicker';
 import { Equivalent, type EquivResult } from './Equivalent';
@@ -101,7 +100,8 @@ export function QuickAdd({ onClose, onVoice, prefill }: { onClose: () => void; o
   const cents = parseAmount(amount);
   const signed = cents ? (kind === 'expense' ? -Math.abs(cents) : Math.abs(cents)) : 0;
   const suggested = description ? categorize(description, signed || -1, data).categoryId : null;
-  const chosen = categoryId ?? (suggested && cats.some((c) => c.id === suggested) ? suggested : null);
+  const fallback = cats.find((c) => c.id === (kind === 'income' ? 'income' : 'other'))?.id ?? cats[0]?.id ?? null;
+  const chosen = categoryId ?? (suggested && cats.some((c) => c.id === suggested) ? suggested : fallback);
 
   // Mientras escribes: avisos (duplicado, importe raro, cuenta en negativo) y consejos (gasto grande).
   const tips = useMemo(() => (cents ? decisionTips(data, { amount: Math.abs(cents), kind, accountId, categoryId: chosen ?? undefined, description, date }) : []), [data, cents, kind, accountId, chosen, description, date]);
@@ -158,29 +158,9 @@ export function QuickAdd({ onClose, onVoice, prefill }: { onClose: () => void; o
   return (
     <Sheet title={_t("Nuevo movimiento")} onClose={onClose}>
       {asking && (
-        <div className="coach-hero" style={{ borderRadius: 22, marginBottom: 12, padding: 12, gridTemplateColumns: '64px 1fr' }}>
-          <img src={COACH.hola} alt="" style={{ width: 64, height: 64 }} />
-          <div className="bubble" style={{ fontSize: 14 }}>
-            <b>{_t("Tu primer movimiento")}</b>
-            {_t("Pon el importe, elige la categoría y guarda. Abajo decide si lo registras")} <b>{_t("como prueba")}</b> {_t("(lo borro al terminar) o")} <b>{_t("como real")}</b>.
-          </div>
-        </div>
+        <p className="small muted" style={{ margin: '0 0 8px' }}><b>{_t("Tu primer movimiento")}</b> · {_t("Importe, categoría y guardar. Abajo eliges si es de prueba o real.")}</p>
       )}
-      <button className="pill-mic lg" onClick={onVoice}>
-        <span className="dot"><Icon name="mic" size={18} /></span>
-        <span className="grow">
-          <b>{_t("Dictar")}</b>
-          <div className="small muted">{_t("\"Gasté 50 euros en Mercadona\"")}</div>
-        </span>
-      </button>
       <input ref={scanRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => void scan(e.target.files?.[0])} />
-      <button className={`pill-mic lg ${prefill?.scan ? 'attn' : ''}`} onClick={openScan} disabled={scanning} style={{ marginTop: 8 }}>
-        <span className="dot"><Icon name="receipt" size={18} /></span>
-        <span className="grow">
-          <b>{scanning ? _t("Leyendo el recibo…") : _t("Escanear recibo")}</b>
-          <div className="small muted">{_t("Una foto y la IA rellena importe, comercio y fecha. La foto no se guarda.")}</div>
-        </span>
-      </button>
       {tabs}
       <div className="amount-wrap">
         <input className="amount-input" inputMode="decimal" placeholder="0" autoFocus value={amount} onChange={(e) => setAmount(e.target.value)} aria-label={_t("Importe")} onKeyDown={(e) => e.key === 'Enter' && save()} style={{ width: `${Math.max(2, amount.length + 1)}ch`, maxWidth: '80%' }} />
@@ -188,6 +168,10 @@ export function QuickAdd({ onClose, onVoice, prefill }: { onClose: () => void; o
       </div>
       <div className="field">
         <input placeholder={_t("Concepto (opcional): café, taxi…")} value={description} onChange={(e) => setDescription(e.target.value)} aria-label={_t("Concepto")} />
+      </div>
+      <div className="capture-row">
+        <button type="button" onClick={onVoice}><Icon name="mic" size={16} /> {_t("Dictar")}</button>
+        <button type="button" className={prefill?.scan ? 'attn' : ''} onClick={openScan} disabled={scanning}><Icon name="receipt" size={16} /> {scanning ? _t("Leyendo…") : _t("Escanear recibo")}</button>
       </div>
       <CategoryPicker kind={kind} value={chosen} onChange={setCategoryId} />
       {tips.map((tp, i) => (
@@ -213,6 +197,8 @@ export function QuickAdd({ onClose, onVoice, prefill }: { onClose: () => void; o
           </label>
         </div>
       </div>
+      <details className="more-opts">
+      <summary>{_t("Más opciones")}</summary>
       <div className="field">
         <label>{_t("Repetir")}
           <select value={repeat} onChange={(e) => setRepeat(e.target.value as typeof repeat)} disabled={asking && asTest}>
@@ -223,6 +209,7 @@ export function QuickAdd({ onClose, onVoice, prefill }: { onClose: () => void; o
           </select>
         </label>
       </div>
+      </details>
       <Equivalent key={currency} currency={currency} date={date} cents={signed ? Math.abs(signed) : null} defaultOpen={currency === 'VES'} onChange={setEquiv} />
       {asking && (
         <div className="seg mt" role="group" aria-label={_t("Tipo de registro")}>
@@ -230,9 +217,11 @@ export function QuickAdd({ onClose, onVoice, prefill }: { onClose: () => void; o
           <button className={!asTest ? 'on' : ''} onClick={() => setAsTest(false)}>{_t("Registro real")}</button>
         </div>
       )}
-      <button className="btn primary block mt" disabled={!signed || !chosen} onClick={save}>
-        {_t("Guardar")} {signed ? formatMoney(signed, currency) : ''}
-      </button>
+      <div className="sticky-save">
+        <button className="btn primary block" disabled={!signed || !chosen} onClick={save}>
+          {_t("Guardar")} {signed ? formatMoney(signed, currency) : ''}
+        </button>
+      </div>
     </Sheet>
   );
 }
