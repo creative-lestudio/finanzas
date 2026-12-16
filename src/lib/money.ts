@@ -60,7 +60,12 @@ export function parseAmount(input: string): number | null {
   return Math.round(n * 100);
 }
 
-export const today = (): string => new Date().toISOString().slice(0, 10);
+/** Fecha de hoy en la zona horaria del dispositivo (no UTC: de noche en América ya sería «mañana»). */
+export const today = (): string => {
+  const d = new Date();
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+};
 
 export const monthKey = (date: string): string => date.slice(0, 7);
 

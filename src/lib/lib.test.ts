@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { categorize, learnFromCorrection, matchesPattern } from './categorize';
 import { createSession, decryptJSON, encryptJSON, unlock } from './crypto';
 import { demoData } from './demo';
@@ -1069,5 +1069,16 @@ describe('fijos detectados', () => {
     expect(fixedTotals(d, detectFixed(d, '2026-12-01'), '2026-12-01').expenses).toBe(85000);
     d.settings.fixedOverrides = { [rent.key]: { ignore: true } };
     expect(fixedTotals(d, detectFixed(d, '2026-12-01'), '2026-12-01').expenses).toBe(0);
+  });
+});
+
+describe('today() usa la fecha local', () => {
+  it('coincide con el día local del dispositivo', async () => {
+    const { today } = await import('./money');
+    const d = new Date(2026, 11, 31, 23, 30); // 31 dic 23:30 hora local
+    vi.useFakeTimers();
+    vi.setSystemTime(d);
+    expect(today()).toBe('2026-12-31');
+    vi.useRealTimers();
   });
 });

@@ -5,6 +5,7 @@ import { GuideTip } from '../components/GuideCard';
 import { RecurringTab } from '../components/RecurringTab';
 import { Empty, Field, Meter, Money, Segmented, Sheet, StateBadge, Switch, toast } from '../components/ui';
 import { guideTasks, patchGuide } from '../lib/guide';
+import { monthSummary } from '../lib/insights';
 import { budgetStatus, suggestBudgets } from '../lib/budgets';
 import { CURRENCIES } from '../lib/fx';
 import { futureValue, goalProgress, GOAL_KIND_LABEL, GOAL_STATUS_LABEL } from '../lib/goals';
@@ -38,6 +39,12 @@ export function Plan({ tab: forced }: { tab?: 'budgets' | 'goals' | 'recurring' 
   return (
     <>
       {tab === 'budgets' && <GuideTip task="budget" />}
+      {tab === 'budgets' && monthSummary(data, month).missingRates.size > 0 && (
+        <div className="alert warning small">
+          <Icon name="alert" size={18} />
+          <div>{_t("Faltan tasas para")} {[...monthSummary(data, month).missingRates].join(', ')}{_t(": esos movimientos no se suman. Escríbelas en Divisas.")}</div>
+        </div>
+      )}
       {!forced && <Segmented value={tab} onChange={setTab} options={[['budgets', 'Presupuestos'], ['goals', 'Metas'], ['recurring', 'Fijos'], ['auto', 'Ahorro']]} />}
       {tab === 'recurring' && <RecurringTab />}
 
