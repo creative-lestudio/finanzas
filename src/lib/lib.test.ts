@@ -1082,3 +1082,23 @@ describe('today() usa la fecha local', () => {
     vi.useRealTimers();
   });
 });
+
+describe('tasas oficiales por fecha de cada gasto', () => {
+  it('un gasto en USD con moneda principal EUR se convierte con la tasa de su día y suma en el presupuesto', async () => {
+    const { ratesNeeded, applyOfficialSeries } = await import('./officialrates');
+    const { budgetStatus } = await import('./budgets');
+    const d = emptyData();
+    d.settings.currency = 'EUR';
+    d.accounts = [{ ...d.accounts[0], id: 'usd', name: 'Dólares', currency: 'USD', balance: 0 }];
+    d.transactions = [{ id: 't1', accountId: 'usd', amount: -10000, categoryId: 'groceries', date: '2026-12-13', note: '' } as never];
+    d.budgets = [{ id: 'b', categoryId: 'groceries', limit: 30000, warnAt: 0.8, rollover: false }];
+    expect(budgetStatus(d, '2026-12', 15)[0].spent).toBe(0);
+    const need = ratesNeeded(d)!;
+    expect(need.base).toBe('EUR');
+    expect(need.byCurrency.USD).toContain('2026-12-13');
+    // sábado 13: se usa el viernes 12; 1 EUR = 1,25 USD → 100 USD = 80 EUR
+    const next = applyOfficialSeries(d, need, { '2026-12-11': { USD: 1.3 }, '2026-12-12': { USD: 1.25 }, '2026-12-14': { USD: 1.2 } })!;
+    expect(budgetStatus(next, '2026-12', 15)[0].spent).toBe(8000);
+    expect(ratesNeeded(next)?.byCurrency.USD ?? []).not.toContain('2026-12-13');
+  });
+});

@@ -3,6 +3,7 @@ import { createSession, decryptJSON, encryptJSON, unlock, type EncryptedBlob, ty
 import { migrate } from './lib/defaults';
 import { registerCategories } from './lib/categories';
 import { setDefaultCurrency, today } from './lib/money';
+import { applyOfficialSeries, fetchOfficialSeries, ratesNeeded } from './lib/officialrates';
 import { applyLiveRates, applyMarketRates, fetchLiveRates, fetchMarketRates, needsMarketRates } from './lib/liverates';
 import { isVenezuelan } from './lib/region';
 import { processRecurring } from './lib/recurring';
@@ -268,6 +269,31 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
     }
   }, [status, update]);
+
+  // Tasa oficial del día de cada gasto/ingreso en otra moneda (BCE): así un gasto en dólares
+  // se convierte a la moneda principal con la tasa de su fecha y cuenta en presupuestos y categorías.
+  const txSig = data ? `${data.transactions.length}|${data.accounts.length}|${data.settings.currency}` : '';
+  const ratesBusy = useRef(false);
+  const [ratesTick, setRatesTick] = useState(0);
+  const ratesDirty = useRef(false);
+  useEffect(() => {
+    if (status !== 'ready') return;
+    const cur = dataRef.current;
+    if (!cur || cur.settings.offlineOnly || !navigator.onLine) return;
+    if (ratesBusy.current) { ratesDirty.current = true; return; }
+    const need = ratesNeeded(cur);
+    if (!need) return;
+    ratesBusy.current = true;
+    const start = Object.values(need.byCurrency).map((d) => d[0]).sort()[0];
+    const from = new Date(Date.parse(`${start}T12:00:00Z`) - 7 * 86_400_000).toISOString().slice(0, 10);
+    void fetchOfficialSeries(need.base, Object.keys(need.byCurrency), from)
+      .then((series) => {
+        if (!series) return;
+        const n = ratesNeeded(dataRef.current ?? cur);
+        if (n && applyOfficialSeries(dataRef.current ?? cur, n, series)) update((d) => { const nn = ratesNeeded(d); return (nn && applyOfficialSeries(d, nn, series)) || d; });
+      })
+      .finally(() => { ratesBusy.current = false; if (ratesDirty.current) { ratesDirty.current = false; setRatesTick((x) => x + 1); } });
+  }, [status, txSig, ratesTick, update]);
 
   // Al salir o ocultar la app se fuerza el guardado inmediato.
   useEffect(() => {
