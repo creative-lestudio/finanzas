@@ -19,6 +19,23 @@ export interface Account {
   image?: string;
   /** Icono si no hay imagen: 'ic:nombre' o emoji. */
   icon?: string;
+  /** Condiciones de una tarjeta de crédito o préstamo (intereses y comisiones mensuales automáticos). */
+  card?: CardTerms;
+}
+
+export interface CardTerms {
+  /** Prioridad al pagar (para ordenar y totalizar las deudas). */
+  priority?: 'high' | 'medium' | 'low';
+  /** Interés anual en %, que se carga cada mes sobre la deuda pendiente. */
+  apr?: number;
+  /** Comisión mensual fija, en céntimos de la moneda de la cuenta. */
+  monthlyFee?: number;
+  /** Límite de crédito, en céntimos. */
+  limit?: number;
+  /** Día del mes en que se cargan intereses y comisión (por defecto, el último). */
+  dueDay?: number;
+  /** Último mes (YYYY-MM) ya cargado: evita cargar dos veces. */
+  chargedThrough?: string;
 }
 
 export interface Category {

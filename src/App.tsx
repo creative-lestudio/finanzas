@@ -23,7 +23,7 @@ import { Currency } from './pages/Currency';
 import { Groups } from './pages/Groups';
 import { Health } from './pages/Health';
 import { Home } from './pages/Home';
-import { handleBankCallback, Settings } from './pages/Settings';
+import { handleBankCallback, Settings, type SettingsSection } from './pages/Settings';
 import { Subscriptions } from './pages/Subscriptions';
 import { AccountsHub, PlanHub } from './pages/Hubs';
 import { AuthForm, RecoveryNotice } from './components/AuthForm';
@@ -33,11 +33,11 @@ import { t as _t, LOCALE } from './lib/i18n';
 export type Page = 'home' | 'transactions' | 'plan' | 'assistant' | 'more' | 'accounts' | 'debts' | 'learn' | 'fx' | 'groups' | 'health' | 'subs' | 'settings';
 
 const TITLES: Record<Page, string> = {
-  home: 'Patrimonio',
+  home: 'Inicio',
   transactions: 'Cuentas y movimientos',
   plan: 'Presupuestos',
   assistant: 'Asesor IA',
-  more: 'Herramientas',
+  more: 'Más',
   accounts: 'Cuentas y movimientos',
   debts: 'Presupuestos y deudas',
   learn: 'Aprende',
@@ -49,22 +49,46 @@ const TITLES: Record<Page, string> = {
 };
 
 const TABS: [Page, string, string][] = [
-  ['home', 'home', 'Patrimonio'],
+  ['home', 'home', 'Inicio'],
   ['accounts', 'bank', 'Cuentas'],
   ['plan', 'target', 'Presupuestos'],
-  ['settings', 'gear', 'Ajustes'],
+  ['more', 'grid', 'Más'],
 ];
 
-const MORE: [Page, string, string, string][] = [
-  ['learn', 'book', 'Aprende', 'Lecciones de 3 minutos con tus números'],
-  ['assistant', 'sparkles', 'Asesoría', 'Tu asistente financiero con IA'],
-  ['fx', 'swap', 'Divisas y tasas', 'Tasas del día y cuánto pierdes al cambiar (los cambios se registran con «+»)'],
-  ['groups', 'users', 'Gastos compartidos', 'Divide cuentas con amigos y familia'],
-  ['health', 'heart', 'Salud financiera', 'Tu puntuación y consejos'],
-  ['subs', 'repeat', 'Suscripciones y comisiones', 'Cobros recurrentes y fugas'],
+type Tile = [icon: string, label: string, hint: string, go: Page | `settings:${SettingsSection}` | 'advisor'];
+const MORE: { title: string; tiles: Tile[] }[] = [
+  {
+    title: 'Herramientas',
+    tiles: [
+      ['sparkles', 'Asesor IA', 'Pregúntale lo que quieras', 'advisor'],
+      ['swap', 'Divisas y tasas', 'Tasas del día y cambios', 'fx'],
+      ['heart', 'Salud financiera', 'Tu puntuación y consejos', 'health'],
+      ['repeat', 'Suscripciones', 'Cobros recurrentes y comisiones', 'subs'],
+      ['users', 'Gastos compartidos', 'Divide con amigos y familia', 'groups'],
+      ['book', 'Aprende', 'Lecciones de 3 minutos', 'learn'],
+    ],
+  },
+  {
+    title: 'Tus datos',
+    tiles: [
+      ['pie', 'Categorías y reglas', 'Crea, edita y automatiza', 'settings:cats'],
+      ['receipt', 'Importar y exportar', 'Excel, copias de seguridad', 'settings:data'],
+      ['cloud', 'Sincronización', 'Tus dispositivos y tu cuenta', 'settings:sync'],
+    ],
+  },
+  {
+    title: 'Ajustes',
+    tiles: [
+      ['gear', 'Apariencia e idioma', 'Color, tema, moneda y región', 'settings:look'],
+      ['sparkles', 'Inteligencia artificial', 'Activar y límites', 'settings:ai'],
+      ['lock', 'Privacidad', 'Modo sin terceros', 'settings:privacy'],
+      ['shield', 'Seguridad', 'Contraseña y huella', 'settings:security'],
+      ['info', 'Ayuda y recorrido', 'Guía de la app y atajos', 'settings:help'],
+    ],
+  },
 ];
 
-const PARENT: Partial<Record<Page, Page>> = { learn: 'more', assistant: 'more', fx: 'more', groups: 'more', health: 'more', subs: 'more' };
+const PARENT: Partial<Record<Page, Page>> = { learn: 'more', assistant: 'more', fx: 'more', groups: 'more', health: 'more', subs: 'more', settings: 'more' };
 
 applySavedTheme();
 
@@ -76,8 +100,14 @@ export function App() {
   });
   const [sheet, setSheet] = useState<'add' | 'voice' | 'advisor' | null>(null);
   // El asesor ya no es una página: es un widget flotante disponible en todas partes.
-  const setPage = (p: Page) => (p === 'assistant' ? setSheet('advisor') : setPageRaw(p));
+  const setPage = (p: Page) => { if (p === 'settings') setSettingsSection(undefined); if (p === 'assistant') setSheet('advisor'); else setPageRaw(p); };
   const [prefill, setPrefill] = useState<Prefill | undefined>();
+  const [settingsSection, setSettingsSection] = useState<SettingsSection | undefined>();
+  const openTile = (g: Tile[3]) => {
+    if (g === 'advisor') setSheet('advisor');
+    else if (g.startsWith('settings:')) { setSettingsSection(g.slice(9) as SettingsSection); setPageRaw('settings'); }
+    else setPage(g as Page);
+  };
   // «Cambio» abre el mismo formulario de «+» ya en la pestaña de cambio de divisa.
   // «+» abre siempre la pantalla de anotar a mano (con Apunta / Dicta / Escanear). Dictar usa el asesor si hay IA.
   const openCapture = () => setSheet('add');
@@ -218,7 +248,7 @@ export function App() {
   );
 
   const parent = PARENT[page];
-  const tab = page === 'more' || parent ? 'settings' : page === 'transactions' ? 'accounts' : page === 'debts' ? 'plan' : page;
+  const tab = page === 'more' || parent ? 'more' : page === 'transactions' ? 'accounts' : page === 'debts' ? 'plan' : page;
   return (
     <>
       {ambient}
@@ -227,10 +257,6 @@ export function App() {
           {parent ? (
             <button className="back lg" onClick={() => setPage(parent)}>
               <Icon name="back" size={22} stroke={2.4} /> {_t(TITLES[parent])}
-            </button>
-          ) : page === 'more' ? (
-            <button className="back lg" onClick={() => setPage('settings')}>
-              <Icon name="back" size={22} stroke={2.4} /> {_t(TITLES.settings)}
             </button>
           ) : (
             <span />
@@ -254,30 +280,32 @@ export function App() {
         {page === 'home' && !(store.data && guideActive(store.data)) && <InstallBanner />}
 
         <main>
-          {page === 'home' && <Home go={setPage} openVoice={openDictate} openAdd={openCapture} openExchange={openExchange} hidden={hidden} />}
+          {page === 'home' && <Home go={setPage} openVoice={openDictate} openAdd={openCapture} openExchange={openExchange} openPay={() => { setPrefill({ kind: 'pay' }); setSheet('add'); }} hidden={hidden} />}
           {(page === 'accounts' || page === 'transactions') && <AccountsHub page={page} go={setPage} account={txAccount} onView={(id) => { setTxAccount(id); setPage('transactions'); }} onAdd={openCapture} onExchange={openExchange} />}
-          {(page === 'plan' || page === 'debts') && <PlanHub key={page} initial={page === 'debts' ? 'debts' : 'budgets'} />}
+          {(page === 'plan' || page === 'debts') && <PlanHub key={page} initial={page === 'debts' ? 'debts' : 'budgets'} onPay={(t) => { setPrefill({ kind: 'pay', pay: t }); setSheet('add'); }} />}
           {page === 'learn' && <Learn go={setPage} />}
           {page === 'fx' && <Currency />}
           {page === 'groups' && <Groups go={setPage} />}
           {page === 'health' && <Health />}
           {page === 'subs' && <Subscriptions />}
-          {page === 'settings' && <Settings go={setPage} />}
+          {page === 'settings' && <Settings go={setPage} section={settingsSection} />}
           {page === 'more' && (
-            <div className="card glass flush">
-              <ul className="list">
-                {MORE.map(([p, icon, label, hint]) => (
-                  <li key={p} className="tap" onClick={() => setPage(p)}>
-                    <span className="icon"><Icon name={icon} size={19} /></span>
-                    <div className="grow">
-                      <div>{_t(label)}</div>
-                      <div className="small muted ellipsis">{_t(hint)}</div>
-                    </div>
-                    <Icon name="chevron" size={18} className="chev" />
-                  </li>
-                ))}
-              </ul>
-            </div>
+            <>
+              {MORE.map((g) => (
+                <section key={g.title}>
+                  <div className="section-title">{_t(g.title)}</div>
+                  <div className="tiles">
+                    {g.tiles.map(([icon, label, hint, target]) => (
+                      <button key={label} className="tile" onClick={() => openTile(target)}>
+                        <span className="icon"><Icon name={icon} size={20} /></span>
+                        <b>{_t(label)}</b>
+                        <span className="small muted">{_t(hint)}</span>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              ))}
+            </>
           )}
         </main>
       </div>
@@ -311,7 +339,7 @@ export function App() {
       {sheet === 'add' && <QuickAdd prefill={prefill} onClose={() => { setSheet(null); setPrefill(undefined); }} onVoice={openDictate} />}
       {sheet === 'voice' && <VoiceSheet onClose={() => setSheet(null)} />}
       {sheet === 'advisor' && (
-        <Sheet title={_t("Anotar o preguntar")} onClose={() => { setDictate(false); setSheet(null); }}>
+        <Sheet title={_t("Asesor · anota o pregunta")} onClose={() => { setDictate(false); setSheet(null); }}>
           <Assistant embedded autoDictate={dictate} onManual={() => { setDictate(false); setSheet('add'); }} />
         </Sheet>
       )}

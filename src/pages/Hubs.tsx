@@ -21,7 +21,7 @@ export function AccountsHub({ page, go, account, onView, onAdd, onExchange }: { 
 type Sec = 'budgets' | 'goals' | 'debts' | 'recurring' | 'compare';
 
 /** «Presupuestos»: presupuestos, metas, deudas, fijos (ingresos y gastos recurrentes) y comparativa. */
-export function PlanHub({ initial }: { initial: Sec }) {
+export function PlanHub({ initial, onPay }: { initial: Sec; onPay?: (t: { accountId?: string; debtId?: string }) => void }) {
   const [sec, setSec] = useState<Sec>(initial);
   return (
     <>
@@ -30,7 +30,7 @@ export function PlanHub({ initial }: { initial: Sec }) {
           <button key={v} role="tab" aria-selected={sec === v} className={sec === v ? 'on' : ''} onClick={() => setSec(v)}>{l}</button>
         ))}
       </div>
-      {sec === 'debts' ? <Debts /> : sec === 'compare' ? <Reports /> : <Plan tab={sec} />}
+      {sec === 'debts' ? <Debts onPay={onPay} /> : sec === 'compare' ? <Reports /> : <Plan tab={sec} />}
     </>
   );
 }

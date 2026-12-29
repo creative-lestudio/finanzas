@@ -480,6 +480,7 @@ table.simple td.r, table.simple th.r { text-align: right; }
 .balance::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35), inset 0 0 0 0.5px rgb(255 255 255 / 0.18); }
 .balance.b1 { background: linear-gradient(150deg, #0b3f8f 0%, #032a67 55%, #021a42 100%); }
 .balance.b2 { background: linear-gradient(150deg, #2f6fe0 0%, #1a4fb5 50%, #032a67 100%); }
+.balance.b5 { background: linear-gradient(150deg, #8a2a3a 0%, #5e1a2c 55%, #2d0c18 100%); }
 .balance.b3 { background: linear-gradient(150deg, #1f3a6e 0%, #182c55 50%, #0b1630 100%); }
 .balance .label { font-size: 14px; opacity: 0.8; display: flex; align-items: center; gap: 8px; }
 .balance .amount { font-family: var(--font-display); font-size: 40px; font-weight: 600; letter-spacing: -0.05em; margin: 4px 0 2px; font-variant-numeric: tabular-nums; line-height: 1.1; }
@@ -706,3 +707,9 @@ html, body { overflow-x: hidden; overscroll-behavior-x: none; }
 .more-home { margin-top: 6px; }
 .more-home > summary { cursor: pointer; list-style: none; text-align: center; padding: 12px; font-weight: 600; color: var(--accent-ink); background: var(--accent-soft); border-radius: 999px; margin-bottom: 14px; }
 .more-home[open] > summary { margin-bottom: 14px; }
+
+/* Más: todo a la vista en tarjetas */
+.tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+.tile { display: grid; gap: 4px; align-content: start; text-align: left; padding: 14px; border-radius: 18px; border: 1px solid var(--line, rgb(128 128 128 / 0.2)); background: var(--card, rgb(255 255 255 / 0.06)); color: inherit; font: inherit; cursor: pointer; min-height: 104px; }
+.tile .icon { width: 36px; height: 36px; margin-bottom: 4px; }
+.tile:active { transform: scale(0.98); }

@@ -13,6 +13,7 @@ import type { AppData, Transaction } from '../lib/types';
 import { useStore } from '../store';
 import { CategoryPicker } from './CategoryPicker';
 import { Equivalent, type EquivResult } from './Equivalent';
+import { PayEditor } from './PayEditor';
 import { ExchangeEditor } from './ExchangeEditor';
 import { Icon } from './icons';
 import { Sheet, toast } from './ui';
@@ -43,7 +44,7 @@ export function QuickAdd({ onClose, onVoice, prefill }: { onClose: () => void; o
   const { data, update } = useStore();
   const [kind, setKind] = useState<'expense' | 'income'>(prefill?.kind === 'income' ? 'income' : 'expense');
   // Gasto, ingreso o cambio de divisa (dos cuentas, regla de tres): todo se registra desde aquí.
-  const [mode, setMode] = useState<'movement' | 'exchange'>(prefill?.kind === 'exchange' ? 'exchange' : 'movement');
+  const [mode, setMode] = useState<'movement' | 'exchange' | 'pay'>(prefill?.kind === 'exchange' ? 'exchange' : prefill?.kind === 'pay' ? 'pay' : 'movement');
   const [amount, setAmount] = useState(prefill?.amount ?? '');
   const [description, setDescription] = useState(prefill?.merchant ?? '');
   const [categoryId, setCategoryId] = useState<string | null>(null);
@@ -146,8 +147,18 @@ export function QuickAdd({ onClose, onVoice, prefill }: { onClose: () => void; o
       <button role="tab" aria-selected={mode === 'movement' && kind === 'expense'} className={mode === 'movement' && kind === 'expense' ? 'on' : ''} onClick={() => { setMode('movement'); setKind('expense'); setCategoryId(null); }}>{_t("Gasto")}</button>
       <button role="tab" aria-selected={mode === 'movement' && kind === 'income'} className={mode === 'movement' && kind === 'income' ? 'on' : ''} onClick={() => { setMode('movement'); setKind('income'); setCategoryId(null); }}>{_t("Ingreso")}</button>
       <button role="tab" aria-selected={mode === 'exchange'} className={mode === 'exchange' ? 'on' : ''} onClick={() => setMode('exchange')}>{_t("Cambio")}</button>
+      <button role="tab" aria-selected={mode === 'pay'} className={mode === 'pay' ? 'on' : ''} onClick={() => setMode('pay')}>{_t("Pagar deuda")}</button>
     </div>
   );
+
+  if (mode === 'pay') {
+    return (
+      <Sheet title={_t("Nuevo movimiento")} onClose={onClose}>
+        {tabs}
+        <PayEditor onDone={onClose} initial={prefill?.pay} />
+      </Sheet>
+    );
+  }
 
   if (mode === 'exchange') {
     return (

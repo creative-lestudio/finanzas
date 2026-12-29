@@ -5,6 +5,7 @@ import { GuideTip } from '../components/GuideCard';
 import { Icon } from '../components/icons';
 import { Bars, Money, Sheet } from '../components/ui';
 import { saveAccount } from '../lib/accounts';
+import { applyCardCharges } from '../lib/cards';
 import { accountBase, accountStatus } from '../lib/fx';
 import { netWorth } from '../lib/health';
 import { daysBetween, formatMoney, today } from '../lib/money';
@@ -113,7 +114,7 @@ export function Accounts({ onView, onAdd, onExchange }: { onView: (accountId: st
           <AccountForm
             value={edit}
             onSave={(a) => {
-              update((d) => saveAccount(d, a, today()));
+              update((d) => { const n = saveAccount(d, a, today()); return applyCardCharges(n) ?? n; });
               setEdit(null);
             }}
             onRegisterMovement={() => { setEdit(null); onAdd(); }}

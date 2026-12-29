@@ -1102,3 +1102,25 @@ describe('tasas oficiales por fecha de cada gasto', () => {
     expect(ratesNeeded(next)?.byCurrency.USD ?? []).not.toContain('2026-12-13');
   });
 });
+
+describe('tarjetas de crédito', () => {
+  it('carga intereses y comisión cada mes sin duplicar y totaliza deudas por prioridad', async () => {
+    const { applyCardCharges, debtsByPriority, initialCharged } = await import('./cards');
+    const d = emptyData();
+    d.settings.currency = 'USD';
+    const terms = { apr: 24, monthlyFee: 500, priority: 'high' as const, chargedThrough: '2026-09' };
+    d.accounts = [{ id: 'cc', name: 'Visa', kind: 'card', balance: -100000, currency: 'USD', source: 'manual', card: terms }];
+    const n = applyCardCharges(d, '2026-12-31')!;
+    const acc = n.accounts[0];
+    // 3 meses (oct, nov, dic): 2 % mensual de la deuda creciente + 5 $ de comisión
+    expect(n.transactions.length).toBe(6);
+    expect(acc.card?.chargedThrough).toBe('2026-12');
+    expect(acc.balance).toBe(n.transactions.reduce((s, t) => s - -t.amount, -100000));
+    expect(acc.balance).toBeLessThan(-100000 - 3 * 500);
+    expect(applyCardCharges(n, '2026-12-31')).toBeNull();
+    const by = debtsByPriority(n);
+    expect(by.by.high.total).toBe(-acc.balance);
+    expect(by.by.low.total).toBe(0);
+    expect(initialCharged({}, '2026-12-10')).toBe('2026-11');
+  });
+});

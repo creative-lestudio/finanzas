@@ -2,7 +2,9 @@
 export interface Prefill {
   amount?: string;
   merchant?: string;
-  kind?: 'expense' | 'income' | 'exchange';
+  kind?: 'expense' | 'income' | 'exchange' | 'pay';
+  /** Con kind 'pay': qué tarjeta/deuda se paga. */
+  pay?: { accountId?: string; debtId?: string };
   currency?: string;
   account?: string;
   date?: string;

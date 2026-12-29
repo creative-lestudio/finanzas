@@ -5,6 +5,8 @@ import { accountBase, fxSummary } from './fx';
 import { goalProgress } from './goals';
 import { healthReport, netWorth } from './health';
 import { detectSubscriptions, isActive, monthSummary } from './insights';
+import { debtsByPriority } from './cards';
+import { QUERY_TOOL, queryMovements } from './aiquery';
 import { addMonths, today } from './money';
 import { getSample, hasClaudeHost, IS_PREVIEW, sampleError, type SampleTool } from './preview';
 import { t as tr } from './i18n';
@@ -156,7 +158,9 @@ export function financialSnapshot(data: AppData): Record<string, unknown> {
       ingresosATasaOficial: fx.incomes.slice(0, 6).map((i) => ({ fecha: i.transaction.date, nominal: `${n(i.nominal)} ${i.nominalCurrency}`, recibido: `${n(i.received)} ${i.receivedCurrency}`, tasaPagada: i.paidRate, tasaMercado: i.marketRate, diferencia: i.diff === null ? null : `${n(i.diff)} ${i.nominalCurrency}` })),
     },
     categoriasDisponibles: data.categories.filter((c) => c.kind !== 'transfer').map((c) => ({ id: c.id, nombre: c.name, tipo: c.kind })),
-    deudas: data.debts.map((d) => ({ persona: d.person, tipo: d.direction === 'owed' ? 'me deben' : 'debo', importe: n(d.amount), moneda: d.currency, pagado: n(d.payments.reduce((x, p) => x + p.amount, 0)) })),
+    deudas: data.debts.map((d) => ({ persona: d.person, tipo: d.direction === 'owed' ? 'me deben' : 'debo', importe: n(d.amount), moneda: d.currency, pagado: n(d.payments.reduce((x, p) => x + p.amount, 0)), prioridad: d.priority })),
+    tarjetasYPrestamos: data.accounts.filter((a) => a.kind === 'card' || a.kind === 'loan').map((a) => ({ id: a.id, nombre: a.name, debe: n(Math.max(0, -a.balance)), moneda: a.currency, prioridad: a.card?.priority ?? 'medium', interesAnualPct: a.card?.apr ?? 0, comisionMensual: n(a.card?.monthlyFee ?? 0), limite: a.card?.limit ? n(a.card.limit) : null })),
+    deudasPorPrioridad: (() => { const d = debtsByPriority(data, now); return { total: n(d.total), alta: n(d.by.high.total), media: n(d.by.medium.total), baja: n(d.by.low.total) }; })(),
   };
 }
 
@@ -174,15 +178,18 @@ MODO ASISTENTE (registrar lo que el usuario cuenta): cuando el usuario describa 
 - Mover dinero entre cuentas, invertir, retirar una inversión, cambiar de moneda, retirar de un exchange → propose_exchange. Las inversiones son cuentas de tipo investment (bolsa, fondos) o crypto (cripto) con el nombre del activo, p. ej. «Render (RENDER)» en moneda USDT. Si la cuenta no existe, crea una con fromNewAccount/toNewAccount en lugar de inventar un id.
 - «Invertí 50 USDT de Binance en Render» → sale 50 USDT de la cuenta de Binance USDT y entra 50 en la cuenta de inversión RENDER (sent=50, received=50).
 - «Retiré mi inversión de 50 de Render y la cambié a USDT por 48,65» → sale 50 de la inversión y entran 48,65 en USDT (sent=50, received=48,65); la diferencia es lo perdido: dilo en tu respuesta («has perdido 1,35»).
-- Deuda que alguien te debe o que debes → propose_debt.
+- Deuda que alguien te debe o que debes → propose_debt. Las tarjetas de crédito son cuentas (tipo card, saldo negativo = lo que debe): un gasto con la tarjeta es un gasto desde esa cuenta; un pago a la tarjeta es un traspaso desde otra cuenta con propose_exchange.
 - Usa los id de «cuentas» y «categoriasDisponibles» de la foto; si falta un dato clave (importe, a qué cuenta se refiere y hay dudas), pregunta antes. La fecha es hoy salvo que diga otra (formato YYYY-MM-DD). Importes en unidades, no céntimos.
 - Tras proponer, responde con una frase corta resumiendo qué has entendido.
+
+CONVERSACIÓN: eres un interlocutor, no un informe. Responde a lo que pregunta, con datos suyos; si la pregunta es amplia, da primero la conclusión y ofrece profundizar. Para datos exactos (gasto de una categoría, un mes, un comercio, una cuenta) usa la herramienta consultar_movimientos en vez de estimar. Para deudas, ordénalas por prioridad e interés: sugiere pagar primero la de mayor interés (avalancha) o la de prioridad alta, y avisa de los intereses y comisiones que se cargan cada mes. Termina las respuestas de análisis con una pregunta corta o un siguiente paso concreto.
 
 Cuando propongas presupuestos o metas concretos, usa las herramientas propose_budgets o propose_goal: el usuario verá un botón para aplicarlos. No digas que ya están aplicados.
 
 Sé breve: respuestas de pocas frases o listas cortas, con los números clave en negrita. Si faltan datos para responder bien, pregunta. No inventes datos que no estén en la foto. Recuerda de vez en cuando, sin repetirlo en cada respuesta, que es orientación general y no asesoramiento financiero regulado.`;
 
 export const ADVISOR_TOOLS: Anthropic.Beta.BetaTool[] = [
+  QUERY_TOOL as Anthropic.Beta.BetaTool,
   {
     name: 'propose_budgets',
     description: 'Propone al usuario topes de presupuesto mensuales por categoría. El usuario decide si aplicarlos.',
@@ -317,7 +324,7 @@ export async function advisorTurn(data: AppData, history: Anthropic.Beta.BetaMes
   ];
   const proposals: Proposal[] = [];
   const texts: string[] = [];
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 6; i++) {
     const res = await callClaude(data, { system: ADVISOR_SYSTEM, messages, tools: ADVISOR_TOOLS, effort: 'medium' });
     messages.push({ role: 'assistant', content: res.content as Anthropic.Beta.BetaContentBlockParam[] });
     const t = textOf(res);
@@ -327,6 +334,7 @@ export async function advisorTurn(data: AppData, history: Anthropic.Beta.BetaMes
     for (const block of res.content) {
       if (block.type !== 'tool_use') continue;
       const input = block.input as Record<string, unknown>;
+      if (block.name === QUERY_TOOL.name) { results.push({ type: 'tool_result', tool_use_id: block.id, content: JSON.stringify(queryMovements(data, input)) }); continue; }
       if (ACTION_TOOLS.has(block.name)) for (const action of actionFromTool(block.name, input, data)) proposals.push({ type: 'action', action });
       else if (block.name === 'propose_budgets') proposals.push({ type: 'budgets', budgets: (input.budgets as Extract<Proposal, { type: 'budgets' }>['budgets']) ?? [] });
       else if (block.name === 'propose_goal') proposals.push({ type: 'goal', goal: input as Extract<Proposal, { type: 'goal' }>['goal'] });
@@ -347,6 +355,7 @@ async function previewAdvisorTurn(data: AppData, history: Anthropic.Beta.BetaMes
     description: t.description ?? '',
     inputSchema: t.input_schema as Record<string, unknown>,
     execute: (input) => {
+      if (t.name === QUERY_TOOL.name) return JSON.stringify(queryMovements(data, input));
       if (ACTION_TOOLS.has(t.name)) for (const action of actionFromTool(t.name, input, data)) proposals.push({ type: 'action', action });
       else if (t.name === 'propose_budgets') proposals.push({ type: 'budgets', budgets: (input.budgets as Extract<Proposal, { type: 'budgets' }>['budgets']) ?? [] });
       else proposals.push({ type: 'goal', goal: input as Extract<Proposal, { type: 'goal' }>['goal'] });

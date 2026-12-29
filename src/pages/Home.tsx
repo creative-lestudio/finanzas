@@ -1,11 +1,12 @@
 import { useMemo, useRef, useState } from 'react';
 import type { Page } from '../App';
-import { AccountLogo } from '../components/AccountLogo';
 import { GuideCard } from '../components/GuideCard';
 import { LearnCard, MentorCard } from '../components/MentorCard';
 import { ProfileCard } from '../components/ProfileQuestions';
 import { guideActive } from '../lib/guide';
 import { debtTotals } from '../lib/debts';
+import { debtsByPriority } from '../lib/cards';
+import { PRIORITY_LABEL } from '../lib/debts';
 import { BiometricPrompt, SyncBanner } from '../components/SyncBanner';
 import { Setup } from '../components/Setup';
 import { CatBadge, GoalIcon, Icon } from '../components/icons';
@@ -28,7 +29,7 @@ const KIND_NAME: Record<Account['kind'], string> = {
   checking: _t('Cuenta'), savings: _t('Ahorro'), cash: _t('Efectivo'), investment: _t('Inversión'), crypto: _t('Cripto'), card: _t('Tarjeta'), loan: _t('Préstamo'),
 };
 
-export function Home({ go, openVoice, openAdd, openExchange, hidden }: { go: (p: Page) => void; openVoice: () => void; openAdd: () => void; openExchange: () => void; hidden: boolean }) {
+export function Home({ go, openVoice, openAdd, openExchange, openPay, hidden }: { go: (p: Page) => void; openVoice: () => void; openAdd: () => void; openExchange: () => void; openPay: () => void; hidden: boolean }) {
   const { data, update } = useStore();
   const now = today();
   const month = now.slice(0, 7);
@@ -49,6 +50,9 @@ export function Home({ go, openVoice, openAdd, openExchange, hidden }: { go: (p:
       // Últimos 6 meses, sin los meses vacíos del principio (antes de empezar a usar la app).
       history: [5, 4, 3, 2, 1, 0].map((i) => monthSummary(data, addMonths(month, -i))).filter((_m, i, all) => i === all.length - 1 || all.slice(0, i + 1).some((x) => x.expenses > 0)),
       nw: netWorth(data),
+      owe: debtsByPriority(data, now),
+      accountsNet: data.accounts.reduce((s, a) => s + inBase(a), 0),
+      creditTotal: data.accounts.filter((a) => a.kind === 'card' || a.kind === 'loan').reduce((s, a) => s + inBase(a), 0),
       liquidAccounts,
       investAccounts,
       investTotal: investAccounts.reduce((s, a) => s + inBase(a), 0),
@@ -81,14 +85,6 @@ export function Home({ go, openVoice, openAdd, openExchange, hidden }: { go: (p:
   };
   const goSlide = (i: number) => carousel.current?.scrollTo({ left: i * carousel.current.clientWidth, behavior: 'smooth' });
 
-  const accountRow = (a: Account) => (
-    <div key={a.id}>
-      <AccountLogo account={a} size={22} />
-      <span className="ellipsis">{a.name}</span>
-      <span className="v">{formatMoney(accountBase(data, a, now), base)}</span>
-    </div>
-  );
-
   const needsSetup = !data.settings.onboarded && data.transactions.length === 0 && data.accounts.length <= 1;
 
   return (
@@ -100,6 +96,26 @@ export function Home({ go, openVoice, openAdd, openExchange, hidden }: { go: (p:
       {!needsSetup && !guideActive(data) && <BiometricPrompt />}
       {/* Tarjetas deslizables: patrimonio, posición global y inversiones */}
       <div className="carousel" tabIndex={0} role="region" ref={carousel} onScroll={onScroll} aria-label={_t("Tus saldos")}>
+        <section className="balance b2" onClick={() => go('accounts')} aria-label={_t("Posición global")}>
+          <div className="label"><Icon name="wallet" size={16} /> {_t("Posición global")}</div>
+          <div className="amount">{formatMoney(view.accountsNet, base)}</div>
+          <div className="meta">{_t("Estatus acumulado de tus")} {data.accounts.length} {_t("cuentas")} · {[...new Set(data.accounts.map((a) => a.currency))].join(', ')}</div>
+          <div className="rows">
+            <div><span>{_t("Disponible")}</span><span className="v">{formatMoney(view.nw.liquid)}</span></div>
+            <div><span>{_t("Inversiones")}</span><span className="v">{formatMoney(view.investTotal)}</span></div>
+            <div><span>{_t("Tarjetas y préstamos")}</span><span className="v">{formatMoney(view.creditTotal)}</span></div>
+          </div>
+        </section>
+        <section className="balance b5" onClick={() => go('debts')} aria-label={_t("Deudas")}>
+          <div className="label"><Icon name="arrowUp" size={16} /> {_t("Deudas · lo que debo")}</div>
+          <div className="amount">{view.owe.total ? '−' : ''}{formatMoney(view.owe.total, base)}</div>
+          <div className="meta">{view.owe.items.length ? `${view.owe.items.length} ${_t("deudas")} · ${_t("por prioridad")}` : _t("Sin deudas pendientes")}</div>
+          <div className="rows">
+            {(['high', 'medium', 'low'] as const).map((p) => (
+              <div key={p}><span>{_t('Prioridad')} {_t(PRIORITY_LABEL[p]).toLowerCase()} <span className="tiny">({view.owe.by[p].items.length})</span></span><span className="v">{formatMoney(view.owe.by[p].total)}</span></div>
+            ))}
+          </div>
+        </section>
         <section className="balance b1" onClick={() => go('accounts')} aria-label={_t("Patrimonio neto")}>
           <div className="label"><Icon name="chart" size={16} /> {_t("Patrimonio neto")}</div>
           <div className="amount">{formatMoney(view.nw.net, base)}</div>
@@ -109,12 +125,6 @@ export function Home({ go, openVoice, openAdd, openExchange, hidden }: { go: (p:
             <div><span>{_t("Deudas")}</span><span className="v">{view.nw.liabilities ? "−" : ""}{formatMoney(view.nw.liabilities)}</span></div>
             <div><span>{_t("Este mes")}</span><span className="v">{saved >= 0 ? '+' : ''}{formatMoney(saved)}</span></div>
           </div>
-        </section>
-        <section className="balance b2" onClick={() => go('accounts')} aria-label={_t("Posición global")}>
-          <div className="label"><Icon name="wallet" size={16} /> {_t("Posición global · disponible")}</div>
-          <div className="amount">{formatMoney(view.nw.liquid, base)}</div>
-          <div className="meta">{_t("En")} {view.liquidAccounts.length} {_t("cuentas ·")} {view.currencies.join(', ')}</div>
-          <div className="rows">{view.liquidAccounts.slice(0, 4).map(accountRow)}</div>
         </section>
         <section className="balance b3" onClick={() => go('accounts')} aria-label={_t("Inversiones")}>
           <div className="label"><Icon name="trend" size={16} /> {_t("Inversiones")}</div>
@@ -130,21 +140,21 @@ export function Home({ go, openVoice, openAdd, openExchange, hidden }: { go: (p:
         </section>
       </div>
       <div className="dots" role="tablist" aria-label={_t("Elegir tarjeta")}>
-        {['Patrimonio', 'Posición global', 'Inversiones'].map((l, i) => (
+        {['Posición global', 'Deudas', 'Patrimonio', 'Inversiones'].map((l, i) => (
           <button key={l} className={slide === i ? 'on' : ''} onClick={() => goSlide(i)} aria-label={_t(l)} aria-selected={slide === i} role="tab" />
         ))}
       </div>
 
-      {/* Deudas y préstamos, siempre a la vista */}
+      {/* Lo que me deben y pagar deudas, siempre a mano */}
       <div className="grid2 mb" style={{ marginTop: 6 }}>
-        <div className="card glass tap" style={{ padding: 14, marginBottom: 0 }} onClick={() => go('debts')} role="button">
-          <div className="eyebrow row" style={{ gap: 6 }}><Icon name="arrowUp" size={14} /> {_t("Deudas · debo")}</div>
-          <div className="mid neg">{formatMoney(view.nw.liabilities, base)}</div>
-          {debtTotals(data).overdue > 0 && <div className="tiny neg">{debtTotals(data).overdue} {_t("vencida(s)")}</div>}
-        </div>
         <div className="card glass tap" style={{ padding: 14, marginBottom: 0 }} onClick={() => go('debts')} role="button">
           <div className="eyebrow row" style={{ gap: 6 }}><Icon name="arrowDown" size={14} /> {_t("Préstamos · me deben")}</div>
           <div className="mid pos">{formatMoney(debtTotals(data).owed, base)}</div>
+          {debtTotals(data).overdue > 0 && <div className="tiny neg">{debtTotals(data).overdue} {_t("vencida(s)")}</div>}
+        </div>
+        <div className="card glass tap" style={{ padding: 14, marginBottom: 0 }} onClick={openPay} role="button">
+          <div className="eyebrow row" style={{ gap: 6 }}><Icon name="card" size={14} /> {_t("Pagar deuda o tarjeta")}</div>
+          <div className="mid">{view.owe.items.length ? formatMoney(view.owe.total, base) : '—'}</div>
         </div>
       </div>
 

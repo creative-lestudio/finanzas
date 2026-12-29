@@ -1,11 +1,15 @@
 import { useState } from 'react';
+import { AccountForm } from '../components/AccountForm';
+import { AccountLogo } from '../components/AccountLogo';
 import { saveTransaction } from '../components/QuickAdd';
+import { applyCardCharges, debtsByPriority } from '../lib/cards';
+import { saveAccount } from '../lib/accounts';
 import { Icon } from '../components/icons';
 import { Empty, Field, Meter, Segmented, Sheet, toast } from '../components/ui';
 import { DEBT_CATEGORIES, debtTotals, FREQ_DEBT_LABEL, installmentFor, isSettled, newPayment, PRIORITY_LABEL, scheduleOf, sortDebts, statusOf } from '../lib/debts';
 import { ALL_CURRENCIES } from '../lib/fx';
 import { formatMoney, parseAmount, today, uid } from '../lib/money';
-import type { AppData, Debt, DebtPlan } from '../lib/types';
+import type { Account, AppData, Debt, DebtPlan } from '../lib/types';
 import { decisionAdvice } from '../lib/mentor';
 import { useStore } from '../store';
 import { t as _t, LOCALE } from '../lib/i18n';
@@ -14,7 +18,7 @@ const dateFmt = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(LOCA
 const toInput = (cents: number) => String(cents / 100).replace('.', ',');
 
 /** Deudas: lo que me deben y lo que debo, con categoría, prioridad, pagos y plan de pago. */
-export function Debts() {
+export function Debts({ onPay }: { onPay?: (t: { accountId?: string; debtId?: string }) => void } = {}) {
   const { data, update } = useStore();
   const base = data.settings.currency;
   const [dir, setDir] = useState<'owe' | 'owed'>('owe');
@@ -23,8 +27,11 @@ export function Debts() {
   const [showSettled, setShowSettled] = useState(false);
   const [edit, setEdit] = useState<Partial<Debt> | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [editAcc, setEditAcc] = useState<Partial<Account> | null>(null);
 
   const totals = debtTotals(data);
+  const prio4 = debtsByPriority(data);
+  const accItems = prio4.items.filter((i) => i.source === 'account' && (!prio || i.priority === prio) && (!cat || cat === 'card'));
   const all = data.debts ?? [];
   const mine = all.filter((d) => d.direction === dir);
   const usedCats = [...new Set(mine.map((d) => d.category))];
@@ -36,14 +43,29 @@ export function Debts() {
     <>
       <div className="hero glass">
         <div className="grid2">
-          <div><div className="tiny muted">{_t("Debo")}</div><div className="mid neg">{formatMoney(totals.owe, base)}</div></div>
+          <div><div className="tiny muted">{_t("Debo")}</div><div className="mid neg">{formatMoney(prio4.total, base)}</div></div>
           <div><div className="tiny muted">{_t("Me deben")}</div><div className="mid pos">{formatMoney(totals.owed, base)}</div></div>
         </div>
         <div className="small muted" style={{ marginTop: 6 }}>
-          {_t("Balance")} <b className={totals.net >= 0 ? 'pos' : 'neg'}>{formatMoney(totals.net, base)}</b>
+          {_t("Balance")} <b className={totals.owed - prio4.total >= 0 ? 'pos' : 'neg'}>{formatMoney(totals.owed - prio4.total, base)}</b>
           {totals.overdue > 0 && <> · <b className="neg">{totals.overdue} {_t("vencida")}{totals.overdue > 1 ? 's' : ''}</b></>}
         </div>
       </div>
+
+      {prio4.total > 0 && (
+        <div className="card glass" style={{ padding: 12 }}>
+          <div className="small muted" style={{ marginBottom: 8 }}>{_t("Lo que debo, por prioridad")}</div>
+          <div className="grid3" style={{ gap: 8, display: 'grid', gridTemplateColumns: 'repeat(3,1fr)' }}>
+            {(['high', 'medium', 'low'] as const).map((p) => (
+              <button key={p} className={`chip ${prio === p ? 'on' : ''}`} style={{ display: 'grid', gap: 2, padding: '8px 6px', textAlign: 'center' }} onClick={() => { setDir('owe'); setPrio(prio === p ? '' : p); }}>
+                <span className="tiny">{_t(PRIORITY_LABEL[p])}</span>
+                <b className="num" style={{ fontSize: 15 }}>{formatMoney(prio4.by[p].total, base)}</b>
+                <span className="tiny muted">{prio4.by[p].items.length} {_t("deudas")}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       <Segmented value={dir} onChange={(v) => { setDir(v); setCat(''); setPrio(''); }} options={[['owe', 'Lo que debo'], ['owed', 'Me deben']]} />
 
@@ -59,13 +81,45 @@ export function Debts() {
         </div>
       )}
 
-      {list.length === 0 ? (
+      {dir === 'owe' && accItems.map((i) => (
+        <div key={i.key} className="card glass">
+          <div className="row" style={{ gap: 12, alignItems: 'flex-start' }}>
+            {i.account && <AccountLogo account={i.account} size={44} />}
+            <div className="grow">
+              <div className="ellipsis"><b>{i.title}</b></div>
+              <div className="small muted ellipsis">{i.subtitle} · {i.currency}{i.account?.card?.apr ? ` · ${i.account.card.apr} % ${_t("anual")}` : ''}</div>
+            </div>
+            <div style={{ textAlign: 'right' }}>
+              <div className="mid num neg" style={{ fontSize: 18 }}>{formatMoney(i.native, i.currency)}</div>
+              {i.account?.card?.limit ? <div className="tiny muted">{_t("de")} {formatMoney(i.account.card.limit, i.currency)} {_t("de límite")}</div> : null}
+            </div>
+          </div>
+          {i.account?.card?.limit ? <div style={{ margin: '10px 0 4px' }}><Meter ratio={Math.min(1, i.native / i.account.card.limit)} state={i.native / i.account.card.limit > 0.8 ? 'over' : 'ok'} label={_t("Límite usado")} /></div> : null}
+          <div className="grid2 mt" style={{ gap: 8 }}>
+            <button className="btn sm primary" onClick={() => onPay?.({ accountId: i.account!.id })}>{_t("Pagar")}</button>
+            <button className="btn sm tinted" onClick={() => setEditAcc(i.account!)}>{_t("Editar")}</button>
+          </div>
+        </div>
+      ))}
+      {list.length === 0 && accItems.length === 0 ? (
         <Empty>{mine.length === 0 ? (dir === 'owe' ? _t("No tienes deudas anotadas. Si pides o debes dinero, anótalo aquí y planifica cómo pagarlo.") : _t("Nadie te debe dinero (en lo anotado). Si prestas, anótalo para no olvidarlo.")) : _t("Ninguna deuda coincide con el filtro.")}</Empty>
       ) : (
-        list.map((d) => <DebtCard key={d.id} debt={d} onOpen={() => setOpenId(d.id)} />)
+        list.map((d) => <DebtCard key={d.id} debt={d} onOpen={() => setOpenId(d.id)} onPay={d.direction === 'owe' && !isSettled(d) ? () => onPay?.({ debtId: d.id }) : undefined} />)
       )}
       {settledCount > 0 && <button className="btn ghost block small" onClick={() => setShowSettled(!showSettled)}>{showSettled ? _t("Ocultar saldadas") : `Ver saldadas (${settledCount})`}</button>}
-      <button className="btn block glass" onClick={() => setEdit({ direction: dir, priority: 'medium', category: 'personal', currency: base })}><Icon name="plus" size={18} /> {_t("Nueva deuda")}</button>
+      <div className="grid2">
+        <button className="btn block glass" onClick={() => setEdit({ direction: dir, priority: 'medium', category: 'personal', currency: base })}><Icon name="plus" size={18} /> {_t("Nueva deuda")}</button>
+        <button className="btn block glass" onClick={() => setEditAcc({ kind: 'card', currency: base, source: 'manual' })}><Icon name="card" size={18} /> {_t("Añadir tarjeta")}</button>
+      </div>
+      {editAcc && (
+        <Sheet title={editAcc.id ? _t("Editar tarjeta o préstamo") : _t("Nueva tarjeta")} onClose={() => setEditAcc(null)}>
+          <AccountForm
+            value={editAcc}
+            onSave={(a) => { update((d) => { const n = saveAccount(d, a, today()); return applyCardCharges(n) ?? n; }); setEditAcc(null); }}
+            onRegisterMovement={() => { setEditAcc(null); if (editAcc.id) onPay?.({ accountId: editAcc.id }); }}
+          />
+        </Sheet>
+      )}
 
       {edit && (
         <Sheet title={edit.id ? _t("Editar deuda") : _t("Nueva deuda")} onClose={() => setEdit(null)}>
@@ -97,7 +151,7 @@ export function Debts() {
   );
 }
 
-function DebtCard({ debt, onOpen }: { debt: Debt; onOpen: () => void }) {
+function DebtCard({ debt, onOpen, onPay }: { debt: Debt; onOpen: () => void; onPay?: () => void }) {
   const st = statusOf(debt);
   const tag = st.settled ? 'Saldada' : st.overdue ? 'Vencida' : debt.priority === 'high' ? 'Prioridad alta' : debt.priority === 'low' ? 'Baja' : '';
   return (
@@ -120,6 +174,7 @@ function DebtCard({ debt, onOpen }: { debt: Debt; onOpen: () => void }) {
         </span>
         {tag && <span className="pill" style={{ color: st.overdue ? 'var(--bad)' : debt.priority === 'high' ? 'var(--warn)' : undefined }}>{tag}</span>}
       </div>
+      {onPay && <button className="btn sm tinted block" style={{ marginTop: 10 }} onClick={(e) => { e.stopPropagation(); onPay(); }}>{_t("Pagar")}</button>}
     </div>
   );
 }

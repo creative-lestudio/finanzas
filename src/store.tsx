@@ -3,6 +3,7 @@ import { createSession, decryptJSON, encryptJSON, unlock, type EncryptedBlob, ty
 import { migrate } from './lib/defaults';
 import { registerCategories } from './lib/categories';
 import { setDefaultCurrency, today } from './lib/money';
+import { applyCardCharges } from './lib/cards';
 import { applyOfficialSeries, fetchOfficialSeries, ratesNeeded } from './lib/officialrates';
 import { applyLiveRates, applyMarketRates, fetchLiveRates, fetchMarketRates, needsMarketRates } from './lib/liverates';
 import { isVenezuelan } from './lib/region';
@@ -294,6 +295,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       })
       .finally(() => { ratesBusy.current = false; if (ratesDirty.current) { ratesDirty.current = false; setRatesTick((x) => x + 1); } });
   }, [status, txSig, ratesTick, update]);
+
+  // Intereses y comisiones mensuales de tarjetas y préstamos: se apuntan solos al llegar su día.
+  useEffect(() => {
+    if (status !== 'ready') return;
+    const cur = dataRef.current;
+    if (cur && applyCardCharges(cur)) update((d) => applyCardCharges(d) ?? d);
+  }, [status, update]);
 
   // Al salir o ocultar la app se fuerza el guardado inmediato.
   useEffect(() => {

@@ -38,7 +38,10 @@ async function download(name: string, blob: Blob) {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
-export function Settings({ go }: { go?: (p: 'more') => void } = {}) {
+export type SettingsSection = 'look' | 'sync' | 'help' | 'ai' | 'privacy' | 'data' | 'cats' | 'security';
+
+export function Settings({ go, section }: { go?: (p: 'more') => void; section?: SettingsSection } = {}) {
+  const show = (id: SettingsSection) => !section || section === id;
   const store = useStore();
   const { data, update } = store;
   const s = data.settings;
@@ -47,7 +50,7 @@ export function Settings({ go }: { go?: (p: 'more') => void } = {}) {
 
   return (
     <>
-      {go && (
+      {go && !section && (
         <div className="card glass flush">
           <ul className="list">
             <li className="tap" onClick={() => go('more')}>
@@ -58,6 +61,8 @@ export function Settings({ go }: { go?: (p: 'more') => void } = {}) {
           </ul>
         </div>
       )}
+      {show('look') && (
+        <>
       <div className="section-title">{_t("Apariencia")}</div>
       <div className="card glass">
         <h2>{_t("Color principal")}</h2>
@@ -90,7 +95,16 @@ export function Settings({ go }: { go?: (p: 'more') => void } = {}) {
         </Field>
       </div>
 
+        </>
+      )}
+      {show('sync') && (
+        <>
       <div className="section-title">{_t("Cuenta y sincronización")}</div>
+        </>
+      )}
+      {show('help') && (
+        <>
+      <div className="section-title">{_t("Ayuda")}</div>
       <div className="card glass">
         <h2>{_t("Ayuda")}</h2>
         <button className="btn tinted block" onClick={() => window.dispatchEvent(new Event('finanzas:tour'))}>
@@ -107,11 +121,23 @@ export function Settings({ go }: { go?: (p: 'more') => void } = {}) {
         )}
         <button className="btn ghost block mt small" onClick={() => { setSettings({ checklistHidden: false, guide: newGuide('tasks') }); toast(_t("Tareas iniciales restauradas en Global")); }}>{_t("Repetir las tareas iniciales")}</button>
       </div>
+        </>
+      )}
+      {show('sync') && (
+        <>
       <SyncSection />
 
+        </>
+      )}
+      {show('ai') && (
+        <>
       <div className="section-title">{_t("Inteligencia artificial")}</div>
       <AISection />
 
+        </>
+      )}
+      {show('privacy') && (
+        <>
       <div className="section-title">{_t("Privacidad")}</div>
       <div className="card glass">
         <Switch checked={s.offlineOnly} onChange={(v) => setSettings({ offlineOnly: v })}>
@@ -123,24 +149,46 @@ export function Settings({ go }: { go?: (p: 'more') => void } = {}) {
         </p>
       </div>
 
+        </>
+      )}
+      {show('data') && (
+        <>
       <div className="section-title">{_t("Datos")}</div>
       <DataSection />
 
       {(hasOpenBanking(data) || (s.bank?.provider && s.bank.provider !== 'none')) && (
         <>
-          <div className="section-title">{_t("Banco (Open Banking)")}</div>
+            </>
+      )}
+      {show('data') && (
+        <>
+      <div className="section-title">{_t("Banco (Open Banking)")}</div>
           <BankSection />
         </>
       )}
 
+        </>
+      )}
+      {show('cats') && (
+        <>
       <div className="section-title">{_t("Categorías")}</div>
       <CategoriesManager />
 
+        </>
+      )}
+      {show('cats') && (
+        <>
       <div className="section-title">{_t("Categorización")}</div>
       <RulesSection />
 
+        </>
+      )}
+      {show('security') && (
+        <>
       <div className="section-title">{_t("Seguridad")}</div>
       <SecuritySection />
+        </>
+      )}
       <p className="tiny muted center">{_t("Finanzas · tus datos son tuyos")}</p>
     </>
   );

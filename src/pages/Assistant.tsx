@@ -28,6 +28,15 @@ const SUGGESTIONS: [string, string, string][] = [
   ['info', 'Resolver una duda', '¿Me puedo permitir un gasto de 600 € este mes?'],
 ];
 
+const FOLLOW_UPS: string[] = [
+  'Analiza mi mes',
+  '¿Qué deuda pago primero?',
+  '¿En qué puedo ahorrar?',
+  'Resumen de esta semana',
+  '¿Cómo voy con mis presupuestos?',
+  '¿Puedo permitirme un gasto?',
+];
+
 // La conversación vive solo en memoria: no se guarda en ningún sitio.
 let memory: { items: ChatItem[]; history: Anthropic.Beta.BetaMessageParam[]; pending?: string } = { items: [], history: [] };
 
@@ -269,6 +278,11 @@ export function Assistant({ embedded = false, onManual, autoDictate = false }: {
         <div ref={end} />
       </div>
 
+      {!busy && items.length > 0 && items[items.length - 1].role === 'bot' && (
+        <div className="chips scroll" style={{ margin: '8px 0 0' }} aria-label={_t("Sugerencias")}>
+          {FOLLOW_UPS.map((q) => <button key={q} className="chip" onClick={() => void send(q)}>{_t(q)}</button>)}
+        </div>
+      )}
       <form className={`composer lg${embedded ? ' embedded' : ''}`} onSubmit={(e) => { e.preventDefault(); void send(input); }}>
         <textarea ref={box} rows={1} placeholder={_t("Cuéntame un gasto, ingreso, inversión o deuda, o pregúntame…")} value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(input); } }} aria-label={_t("Mensaje")} />
         {speechSupported() && <button type="button" className={`icon-btn ${live ? 'live' : ''}`} onClick={dictate} aria-label={live ? _t("Detener") : _t("Hablar")} style={{ background: live ? 'var(--bad)' : 'var(--surface)', color: live ? '#fff' : 'inherit' }}><Icon name="mic" size={20} stroke={2.2} /></button>}
